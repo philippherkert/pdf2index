@@ -23,6 +23,9 @@ classifiers = [
   "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dependencies = [
+  "torch",
+  "torchvision",
+  "torchaudio",
   "typer",
   "pypdfium2",
   "keybert",
@@ -36,6 +39,9 @@ Source = "https://gitlab.com/philipp.herkert/pdf2index"
 [project.scripts]
 pdf2index = "pdf2index:app"
 
+[tool.hatch.metadata]
+allow-direct-references = true
+
 [tool.hatch.version]
 path = "src/pdf2index/__about__.py"
 
@@ -44,6 +50,10 @@ dependencies = [
   "coverage[toml]>=7.6",
   "pytest",
 ]
+
+[tool.hatch.envs.default.env-vars]
+PIP_EXTRA_INDEX_URL = "https://download.pytorch.org/whl/rocm6.1"
+
 [tool.hatch.envs.default.scripts]
 test = "pytest {args:tests}"
 test-cov = "coverage run -m pytest {args:tests}"
