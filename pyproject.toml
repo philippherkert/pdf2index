@@ -7,7 +7,7 @@ name = "pdf2index"
 dynamic = ["version"]
 description = ''
 readme = "README.md"
-requires-python = ">=3.7"
+requires-python = ">=3.12"
 license = "MIT"
 keywords = []
 authors = [
@@ -16,16 +16,14 @@ authors = [
 classifiers = [
   "Development Status :: 4 - Beta",
   "Programming Language :: Python",
-  "Programming Language :: Python :: 3.7",
-  "Programming Language :: Python :: 3.8",
-  "Programming Language :: Python :: 3.9",
-  "Programming Language :: Python :: 3.10",
-  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: Implementation :: CPython",
   "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dependencies = [
-  "typer[all]",
+  "typer",
   "pypdfium2",
   "keybert",
 ]
@@ -43,7 +41,7 @@ path = "src/pdf2index/__about__.py"
 
 [tool.hatch.envs.default]
 dependencies = [
-  "coverage[toml]>=6.5",
+  "coverage[toml]>=7.6",
   "pytest",
 ]
 [tool.hatch.envs.default.scripts]
@@ -59,14 +57,14 @@ cov = [
 ]
 
 [[tool.hatch.envs.all.matrix]]
-python = ["3.7", "3.8", "3.9", "3.10", "3.11"]
+python = ["3.12", "3.13", "3.14"]
 
 [tool.hatch.envs.lint]
 detached = true
 dependencies = [
-  "black>=23.1.0",
-  "mypy>=1.0.0",
-  "ruff>=0.0.243",
+  "black>=24.8.0",
+  "mypy>=1.11.2",
+  "ruff>=0.6.8",
 ]
 [tool.hatch.envs.lint.scripts]
 typing = "mypy --install-types --non-interactive {args:src/pdf2index tests}"
@@ -85,41 +83,15 @@ all = [
 ]
 
 [tool.black]
-target-version = ["py37"]
+target-version = ["py312"]
 line-length = 120
-skip-string-normalization = true
 
 [tool.ruff]
-target-version = "py37"
+target-version = "py312"
 line-length = 120
 
 [tool.ruff.lint]
 select = [
-  "A",
-  "ARG",
-  "B",
-  "C",
-  "DTZ",
-  "E",
-  "EM",
-  "F",
-  "FBT",
-  "I",
-  "ICN",
-  "ISC",
-  "N",
-  "PLC",
-  "PLE",
-  "PLR",
-  "PLW",
-  "Q",
-  "RUF",
-  "S",
-  "T",
-  "TID",
-  "UP",
-  "W",
-  "YTT",
 ]
 ignore = [
   # Allow non-abstract empty methods in abstract base classes
@@ -132,8 +104,6 @@ ignore = [
   "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915",
 ]
 unfixable = [
-  # Don't touch unused imports
-  "F401",
 ]
 
 [tool.ruff.lint.isort]

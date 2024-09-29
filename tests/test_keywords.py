@@ -6,11 +6,11 @@ def test_keyex_abbreviations():
     bicycle compressor). with CD(change david) and jo (joint or)"""
     kw = keywords.keyex_abbreviations(text)
     kw_exp = {
-            "alternate bicycle compressor (ABC)",
-            "CD (change david)",
-            "change david (CD)",
-            "ABC (alternate bicycle compressor)",
-        }
+        "alternate bicycle compressor (ABC)",
+        "CD (change david)",
+        "change david (CD)",
+        "ABC (alternate bicycle compressor)",
+    }
     assert kw == kw_exp
 
 
@@ -25,34 +25,34 @@ def test_keyex_capitalized():
 wiki_pages = [
     "",
     "",
-    """Single sign-on (SSO) is an authentication scheme that allows a user to 
+    """Single sign-on (SSO) is an authentication scheme that allows a user to
 log in with a single ID to any of several related, yet independent, software systems.
-True single sign-on allows the user to log in once and access services without re-entering 
+True single sign-on allows the user to log in once and access services without re-entering
 authentication factors.
 """,
-    """It should not be confused with same-sign on (Directory Server Authentication), often 
-accomplished by using the Lightweight Directory Access Protocol (LDAP) and stored LDAP 
+    """It should not be confused with same-sign on (Directory Server Authentication), often
+accomplished by using the Lightweight Directory Access Protocol (LDAP) and stored LDAP
 databases on (directory) servers.[1][2]
-A simple version of single sign-on can be achieved over IP networks using cookies but 
+A simple version of single sign-on can be achieved over IP networks using cookies but
 only if the sites share a common DNS parent domain.[3]
 """,
-    """For clarity, a distinction is made between Directory Server Authentication (same-sign 
-on) and single sign-on: Directory Server Authentication refers to systems requiring 
-authentication for each application but using the same credentials from a directory 
-server, whereas single sign-on refers to systems where a single authentication 
-provides access to multiple applications by passing the authentication token 
+    """For clarity, a distinction is made between Directory Server Authentication (same-sign
+on) and single sign-on: Directory Server Authentication refers to systems requiring
+authentication for each application but using the same credentials from a directory
+server, whereas single sign-on refers to systems where a single authentication
+provides access to multiple applications by passing the authentication token
 seamlessly to configured applications.
 """,
-    """Conversely, single sign-off or single log-out (SLO) is the property whereby a single 
+    """Conversely, single sign-off or single log-out (SLO) is the property whereby a single
 action of signing out terminates access to multiple software systems.
-As different applications and resources support different authentication mechanisms, 
-single sign-on must internally store the credentials used for initial authentication 
+As different applications and resources support different authentication mechanisms,
+single sign-on must internally store the credentials used for initial authentication
 and translate them to the credentials required for the different mechanisms.
-Other shared authentication schemes, such as OpenID and OpenID Connect, offer other 
-services that may require users to make choices during a sign-on to a resource, but 
-can be configured for single sign-on if those other services (such as user consent) 
-are disabled.[4] An increasing number of federated social logons, like Facebook 
-Connect, do require the user to enter consent choices upon first registration with a 
+Other shared authentication schemes, such as OpenID and OpenID Connect, offer other
+services that may require users to make choices during a sign-on to a resource, but
+can be configured for single sign-on if those other services (such as user consent)
+are disabled.[4] An increasing number of federated social logons, like Facebook
+Connect, do require the user to enter consent choices upon first registration with a
 new resource, and so are not always single sign-on in the strictest sense.""",
 ]
 
