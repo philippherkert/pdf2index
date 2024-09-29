@@ -1,11 +1,11 @@
+from collections import defaultdict
+from pathlib import Path
+
 import typer
 from typing_extensions import Annotated
-from pathlib import Path
-from collections import defaultdict
 
-from pdf2index.pdf import extract_text
 from pdf2index.keywords import extract_keywords_from_text_list
-
+from pdf2index.pdf import extract_text
 
 app = typer.Typer()
 
@@ -30,7 +30,7 @@ def combine_indices(per_book_index_list: list[dict[str, set[int]]]):
 
 
 def sort_index(index: dict[str, dict[int, set[int]]]):
-    return dict(sorted(index.items(), key=lambda entry: entry[0].lower()))
+    return dict(sorted(sorted(index.items(), key=lambda entry: entry[0]), key=lambda entry: entry[0].lower()))
 
 
 def create_book_string(book_id: int, pages: set[int]) -> str:
@@ -40,7 +40,9 @@ def create_book_string(book_id: int, pages: set[int]) -> str:
 def index_to_text(sorted_index: dict[str, dict[int, set[int]]]):
     index_txt = ""
     for keyword, books in sorted_index.items():
-        index_txt += f"{keyword}: {' | '.join(create_book_string(book_id, pages) for book_id, pages in books.items())}\n"
+        index_txt += (
+            f"{keyword}: {' | '.join(create_book_string(book_id, pages) for book_id, pages in books.items())}\n"
+        )
     return index_txt
 
 
