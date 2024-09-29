@@ -1,11 +1,11 @@
+from collections import defaultdict
+from pathlib import Path
+
 import typer
 from typing_extensions import Annotated
-from pathlib import Path
-from collections import defaultdict
 
-from pdf2index.pdf import extract_text
 from pdf2index.keywords import extract_keywords_from_text_list
-
+from pdf2index.pdf import extract_text
 
 app = typer.Typer()
 
