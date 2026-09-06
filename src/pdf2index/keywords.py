@@ -50,7 +50,12 @@ def keyex_capitalized(text: str, **kwargs) -> set[str]:
     return keywords
 
 
-strategies = [keyex_keybert_single, keyex_keybert_double, keyex_abbreviations, keyex_capitalized]
+def keyex_title(text: str, **kwargs) -> set[str]:
+    del kwargs
+    return {" ".join(text.split("\r\n")[1].split(" ")[:4])}
+
+
+strategies = [keyex_keybert_single, keyex_keybert_double, keyex_abbreviations, keyex_capitalized, keyex_title]
 
 
 def extract_keywords_from_text_list(text_list: list[str]) -> dict[str, set[int]]:
