@@ -1,0 +1,137 @@
+from pdf2index import Settings, build_index
+from tests.conftest import PLAIN, sources
+from tests.pdfs import filler, make_pdf
+
+
+def test_word_broken_by_a_hyphen_at_line_end_is_found(tmp_path, index_of):
+    pages = [*filler(3), "The deauthenti-\ncation frame kicks clients.", "Every deauthentication is logged."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["deauthentication"] == {"book-1": ["4", "5"]}
+
+
+def test_real_hyphenated_compound_survives_a_line_break(tmp_path, index_of):
+    pages = ["Use single sign-on for the portal.", "The portal supports sign-\non with tokens."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert "signon" not in {term.lower() for term in index}
+
+
+def test_abbreviation_definition_yields_both_directions_on_all_pages(tmp_path, index_of):
+    pages = [
+        "Nothing here.",
+        "The Lightweight Directory Access Protocol (LDAP) stores entries.",
+        "Query LDAP with a filter.",
+        "A lightweight directory access protocol server answers.",
+    ]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["Lightweight Directory Access Protocol (LDAP)"] == {"book-1": ["2", "3", "4"]}
+    assert index["LDAP (Lightweight Directory Access Protocol)"] == {"book-1": ["2", "3", "4"]}
+    assert index["LDAP"] == {"book-1": ["2", "3"]}
+
+
+def test_short_form_first_definition_is_recognised(tmp_path, index_of):
+    pages = ["Check the IOC (indicator of compromise) list.", "Another IOC found."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["IOC (indicator of compromise)"] == {"book-1": ["1", "2"]}
+    assert index["indicator of compromise (IOC)"] == {"book-1": ["1", "2"]}
+
+
+def test_parenthesis_that_is_no_definition_yields_no_abbreviation(tmp_path, index_of):
+    pages = ["The tool SMB (see below) is old.", "Then Mimikatz (2014) appeared."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not any("(" in term for term in index)
+
+
+def test_common_english_word_is_dropped_and_rare_one_kept(tmp_path, index_of):
+    pages = ["The house has a window and Kerberoasting happens.", "Another house."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert "house" not in index
+    assert "window" not in index
+    assert "Kerberoasting" in index
+
+
+def test_rarity_threshold_is_a_setting(tmp_path, index_of):
+    pages = ["The house has a window.", "Another house."]
+    loose = Settings(page_offset=0, max_page_share=1.0, cache=False, max_zipf=7.0)
+    assert "house" in index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=loose)
+
+
+def test_acronym_is_kept_even_when_common(tmp_path, index_of):
+    pages = ["Configure the VPN and the DNS server.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["VPN"] == {"book-1": ["1"]}
+    assert index["DNS"] == {"book-1": ["1"]}
+
+
+def test_acronym_that_spells_a_common_word_matches_case_sensitively(tmp_path, index_of):
+    pages = ["Spoof the MAC address.", "A mac and cheese dinner."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["MAC"] == {"book-1": ["1"]}
+    assert "mac" not in index
+
+
+def test_capitalised_function_word_is_no_acronym(tmp_path, index_of):
+    pages = ["READ THE MANUAL AND IT WORKS.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not {"THE", "AND", "IT", "the", "and", "it"} & set(index)
+
+
+def test_technical_tokens_are_kept_on_exact_pages(tmp_path, index_of):
+    pages = [
+        "Run nmap -sV against the host.",
+        "Read /etc/passwd and C:\\Windows\\System32\\config\\SAM today.",
+        "Event ID 4624 means a logon. Port 445/tcp is open.",
+        "The hash 5f4dcc3b5aa765d61d8327deb882cf99 is weak. See ntds.dit and sAMAccountName.",
+    ]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["-sV"] == {"book-1": ["1"]}
+    assert index["/etc/passwd"] == {"book-1": ["2"]}
+    assert index["C:\\Windows\\System32\\config\\SAM"] == {"book-1": ["2"]}
+    assert index["4624"] == {"book-1": ["3"]}
+    assert index["445/tcp"] == {"book-1": ["3"]}
+    assert index["5f4dcc3b5aa765d61d8327deb882cf99"] == {"book-1": ["4"]}
+    assert index["ntds.dit"] == {"book-1": ["4"]}
+    assert index["sAMAccountName"] == {"book-1": ["4"]}
+
+
+def test_term_on_too_many_pages_is_dropped(tmp_path, index_of):
+    pages = [f"Mimikatz page {i}." for i in range(4)] + filler(6)
+    path = make_pdf(tmp_path / "a.pdf", pages)
+    assert "Mimikatz" not in index_of([path], settings=Settings(page_offset=0, max_page_share=0.3, cache=False))
+    assert "Mimikatz" in index_of([path], settings=Settings(page_offset=0, max_page_share=0.5, cache=False))
+
+
+def test_recurring_rare_phrase_gets_its_own_entry(tmp_path, index_of):
+    pages = ["An unconstrained delegation attack.", "Nothing.", "Abuse unconstrained delegation again."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["unconstrained delegation"] == {"book-1": ["1", "3"]}
+
+
+def test_phrase_does_not_match_across_punctuation(tmp_path, index_of):
+    pages = [
+        "An unconstrained delegation attack.",
+        "It is unconstrained. Delegation follows.",
+        "unconstrained delegation",
+    ]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["unconstrained delegation"] == {"book-1": ["1", "3"]}
+
+
+def test_plural_is_merged_into_singular(tmp_path, index_of):
+    pages = ["One honeypot.", "Two honeypots.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["honeypot"] == {"book-1": ["1", "2"]}
+    assert "honeypots" not in index
+
+
+def test_entries_are_sorted_case_insensitively(tmp_path):
+    pages = ["zeroconf Mimikatz bloodhound Ansible kerberoasting"]
+    text = build_index(sources([make_pdf(tmp_path / "a.pdf", pages)]), settings=PLAIN).to_text()
+    terms = [line.split(":")[0] for line in text.splitlines()]
+    assert terms == sorted(terms, key=str.lower)
+    assert len(terms) >= 4
+
+
+def test_short_form_repeated_inside_its_parenthesis_is_no_definition(tmp_path, index_of):
+    pages = ["Use LDAP (LDAP v3 only) here.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not any("(" in term for term in index)

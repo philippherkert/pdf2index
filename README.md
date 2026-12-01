@@ -3,47 +3,65 @@
 [![PyPI - Version](https://img.shields.io/pypi/v/pdf2index.svg)](https://pypi.org/project/pdf2index)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/pdf2index.svg)](https://pypi.org/project/pdf2index)
 
------
+Builds a printed-style keyword index from PDF workbooks, like an analog Ctrl+F for open-book exams:
 
-## Table of Contents
+```
+Kerberoasting: book-1(14, 15) | workbook-2(3)
+LDAP (Lightweight Directory Access Protocol): book-2(4, 7, 9)
+```
 
-- [Installation](#installation)
-- [License](#license)
+Every term is listed with **every** page it occurs on. Terms are words rare in general English
+(by [wordfreq](https://pypi.org/project/wordfreq/)), recurring phrases, acronyms, abbreviations with their
+definitions (both directions), and technical tokens such as CLI flags, paths, ports, event IDs and hashes.
 
 ## Installation
 
 ```console
-pip install pdf2index
+pipx install pdf2index
 ```
-
-Consider installing in a `venv` or using `pipx`
-
-Warning: This package has large dependencies. You will be downloading ~2 GB.
-
-Warning: Currently this package is optimised for amd gpus with ROCm.
 
 ## Usage
 
 ```console
-pdf2index book1.pdf book2.pdf book3.pdf --password $(<password_file.txt) --out index.txt
+pdf2index "Book 1.pdf" "Book 2.pdf" "Workbook 1.pdf" --out index.txt
+pdf2index *.pdf --password "$(<password.txt)" --out index.txt
 ```
 
-Note: The order of the pdfs matters as the books will be referenced in that order.
+Books are labelled from their file names (`Book 3 ...` becomes `book-3`, `Workbook 1 ...` becomes `workbook-1`);
+other files become `pdf-<position>`. Within an entry, books come first, then workbooks, each by number.
 
-## Dev
+Page numbers are the PDF's page labels when it has them; otherwise the first two pages (cover and front matter)
+are skipped and the third page is page 1. `--page-offset` and `--page-numbers auto|labels|offset` change this.
+
+`--max-zipf` sets how rare a word must be (default 4.0; lower keeps fewer words), `--max-page-share` drops terms
+found on more than that share of all pages (default 0.25).
+
+Each PDF's extracted text and term candidates are cached by SHA-256 of the file, so re-running on a known PDF
+skips the reading step. `--no-cache` turns this off.
+
+### As a library
+
+```python
+from pdf2index import Settings, build_index, sources_from_paths
+
+books = sources_from_paths(paths, password=None)
+index = build_index(books, Settings(max_zipf=3.8), progress=lambda event: print(event.stage, event.done, event.total, event.eta))
+text = index.to_text()
+```
+
+`build_index` takes `BookSource(path, label, password)` objects, so callers choose the labels.
+`index.entries` holds structured `Entry(term, locations)` objects for other renderers.
+
+## Development
 
 ```console
-# Enter env
-hatch shell
-time HSA_OVERRIDE_GFX_VERSION=11.0.0 pdf2index data/Book* -p $(<data/passwd/passwd.txt)
+python3 gate.py
 ```
 
-Monitor gpu usage with `amdgpu_top`.
+runs the whole gate on a clean checkout: it creates `.venv`, installs the package with its dev extras,
+then runs `ruff format --check`, `ruff check` and the tests (which generate real PDFs with known terms).
 
-### Check ROCm availability
-
-- install `rocminfo`
-- run python script `helpers/rocm_test.py`
+`tools/compare_v1.py` compares this version against the KeyBERT-based 0.1 on sample PDFs (not part of the gate).
 
 ## License
 

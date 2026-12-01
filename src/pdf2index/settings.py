@@ -1,0 +1,16 @@
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+PageNumbers = Literal["auto", "labels", "offset"]
+
+
+@dataclass(frozen=True)
+class Settings:
+    max_zipf: float = 4.0
+    max_page_share: float = 0.25
+    page_numbers: PageNumbers = "auto"
+    page_offset: int = 2
+    min_phrase_pages: int = 2
+    cache: bool = True
+    cache_dir: Path | None = None

@@ -1,0 +1,91 @@
+from collections import Counter
+from collections.abc import Sequence
+
+from pdf2index.analysis import BookAnalysis, analyze_book
+from pdf2index.cache import cache_file, load_analysis, sha256_of, store_analysis
+from pdf2index.entries import Located, build_entries
+from pdf2index.index import Index
+from pdf2index.matchers import PageLookup
+from pdf2index.numbering import page_numbers
+from pdf2index.pdf import count_pages, read_book
+from pdf2index.progress import ProgressCallback, Tracker
+from pdf2index.settings import Settings
+from pdf2index.sources import BookSource
+from pdf2index.terms import Term, select_terms
+
+LOCATE_BATCH = 500
+
+
+def require_unique_labels(books: Sequence[BookSource]) -> None:
+    duplicates = [label for label, count in Counter(book.label for book in books).items() if count > 1]
+    if duplicates:
+        raise ValueError(f"duplicate book labels: {', '.join(sorted(duplicates))}")
+
+
+def pages_to_read(book: BookSource, cached: BookAnalysis | None) -> int:
+    if cached is not None:
+        return len(cached.pages)
+    return count_pages(book.path, book.password)
+
+
+def analyze(book: BookSource, settings: Settings, tracker: Tracker, cached: BookAnalysis | None) -> BookAnalysis:
+    if cached is not None:
+        tracker.advance(len(cached.pages))
+        return cached
+    raw = read_book(book.path, book.password, tracker.advance)
+    return analyze_book(raw)
+
+
+def analyze_all(books: Sequence[BookSource], settings: Settings, tracker: Tracker) -> list[BookAnalysis]:
+    files = [cache_file(settings, sha256_of(book.path)) for book in books]
+    cached = [load_analysis(file) for file in files]
+    tracker.start("read", sum(pages_to_read(*pair) for pair in zip(books, cached, strict=True)))
+    analyses = []
+    for book, file, hit in zip(books, files, cached, strict=True):
+        analysis = analyze(book, settings, tracker, hit)
+        if hit is None:
+            store_analysis(file, analysis)
+        analyses.append(analysis)
+    tracker.finish()
+    return analyses
+
+
+def summed(analyses: list[BookAnalysis], field: str) -> dict[str, int]:
+    total: Counter = Counter()
+    for analysis in analyses:
+        total.update(getattr(analysis, field))
+    return dict(total)
+
+
+def collect_terms(analyses: list[BookAnalysis], settings: Settings) -> list[Term]:
+    fields = ("words", "phrases", "technical", "definitions")
+    return select_terms(*(summed(analyses, field) for field in fields), settings)
+
+
+def locate(terms: list[Term], lookups: list[PageLookup], tracker: Tracker) -> list[Located]:
+    tracker.start("locate", len(terms))
+    located = []
+    for done, term in enumerate(terms, start=1):
+        located.append(Located(term, {book: lookup.pages(term.matcher) for book, lookup in enumerate(lookups)}))
+        if done % LOCATE_BATCH == 0:
+            tracker.advance(LOCATE_BATCH)
+    tracker.finish()
+    return located
+
+
+def indexed_pages(numbers: list[str | None]) -> list[int]:
+    return [page for page, number in enumerate(numbers) if number is not None]
+
+
+def build_index(
+    books: Sequence[BookSource], settings: Settings | None = None, progress: ProgressCallback | None = None
+) -> Index:
+    settings = settings or Settings()
+    require_unique_labels(books)
+    tracker = Tracker(progress)
+    analyses = analyze_all(books, settings, tracker)
+    numbers = [page_numbers(analysis, settings) for analysis in analyses]
+    lookups = [PageLookup(analysis, indexed_pages(n)) for analysis, n in zip(analyses, numbers, strict=True)]
+    located = locate(collect_terms(analyses, settings), lookups, tracker)
+    labels = [book.label for book in books]
+    return Index(tuple(labels), build_entries(located, labels, numbers, settings))

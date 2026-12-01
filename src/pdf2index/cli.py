@@ -1,0 +1,74 @@
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeElapsedColumn, TimeRemainingColumn
+
+from pdf2index.pdf import PdfPasswordError
+from pdf2index.pipeline import build_index
+from pdf2index.progress import ProgressEvent
+from pdf2index.settings import PageNumbers, Settings
+from pdf2index.sources import sources_from_paths
+
+app = typer.Typer(add_completion=False)
+STAGE_NAMES = {"read": "Reading pages", "locate": "Locating terms"}
+
+
+def progress_bars(console: Console) -> Progress:
+    return Progress(
+        TextColumn("{task.description}"),
+        BarColumn(),
+        MofNCompleteColumn(),
+        TimeElapsedColumn(),
+        TimeRemainingColumn(),
+        console=console,
+    )
+
+
+def reporter(bars: Progress):
+    tasks: dict[str, int] = {}
+
+    def report(event: ProgressEvent) -> None:
+        if event.stage not in tasks:
+            tasks[event.stage] = bars.add_task(STAGE_NAMES.get(event.stage, event.stage), total=event.total)
+        bars.update(tasks[event.stage], completed=event.done, total=event.total)
+
+    return report
+
+
+@app.command()
+def main(
+    filenames: Annotated[list[Path], typer.Argument(exists=True, dir_okay=False, readable=True)],
+    out: Annotated[Path, typer.Option(help="Where to write the index")],
+    password: Annotated[str, typer.Option("--password", "-p", help="Password for encrypted PDFs")] = "",
+    max_zipf: Annotated[float, typer.Option(help="Keep words rarer than this Zipf frequency")] = 4.0,
+    max_page_share: Annotated[float, typer.Option(help="Drop terms on more than this share of pages")] = 0.25,
+    page_numbers: Annotated[str, typer.Option(help="auto, labels or offset")] = "auto",
+    page_offset: Annotated[int, typer.Option(help="Pages before the one numbered 1")] = 2,
+    cache_dir: Annotated[Path | None, typer.Option(help="Cache directory")] = None,
+    no_cache: Annotated[bool, typer.Option("--no-cache", help="Do not read or write the cache")] = False,
+) -> None:
+    settings = Settings(
+        max_zipf=max_zipf,
+        max_page_share=max_page_share,
+        page_numbers=validated_page_numbers(page_numbers),
+        page_offset=page_offset,
+        cache=not no_cache,
+        cache_dir=cache_dir,
+    )
+    console = Console(stderr=True)
+    try:
+        with progress_bars(console) as bars:
+            index = build_index(sources_from_paths(filenames, password or None), settings, reporter(bars))
+    except PdfPasswordError as error:
+        console.print(f"[red]{error}[/red]")
+        raise typer.Exit(1) from error
+    out.write_text(index.to_text(), encoding="utf-8")
+    console.print(f"{len(index.entries)} terms written to {out}")
+
+
+def validated_page_numbers(value: str) -> PageNumbers:
+    if value not in ("auto", "labels", "offset"):
+        raise typer.BadParameter("must be auto, labels or offset", param_hint="--page-numbers")
+    return value
