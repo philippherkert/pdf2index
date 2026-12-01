@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from pdf2index.abbreviations import definitions_in
-from pdf2index.lines import page_shapes, repeated_shapes, shape_id, without_shapes
+from pdf2index.lines import block_shapes, page_shapes, repeated_shapes, shape_id, without_blocks
 from pdf2index.normalize import join_book_breaks, normalize_page
 from pdf2index.pdf import RawBook
 from pdf2index.stopwords import STOPWORDS
@@ -129,7 +129,8 @@ def line_ids(page: str) -> list[str]:
 def analyze_book(raw: RawBook, tag_phrases: bool) -> BookAnalysis:
     normalized = [normalize_page(page) for page in raw.pages]
     repeated = repeated_shapes(normalized)
-    texts = join_book_breaks([without_shapes(page, repeated) for page in normalized])
+    frequent = block_shapes(normalized)
+    texts = join_book_breaks([without_blocks(page, repeated, frequent) for page in normalized])
     paged_chunks = [chunks_of(text) for text in texts]
     words, phrases, technical, definitions = Counter(), Counter(), Counter(), Counter()
     boundaries: Iterator[Boundaries] = page_boundaries(texts, tag_phrases)

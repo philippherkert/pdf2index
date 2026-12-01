@@ -97,3 +97,53 @@ def test_combined_copy_is_skipped_with_the_cache_on(tmp_path):
     paths = three_books_and_their_combination(tmp_path)
     build_index(sources(paths), settings=settings)
     assert [skipped.label for skipped in build_index(sources(paths), settings=settings).skipped] == ["book-4"]
+
+
+ROADMAP = "Course Plan\nPart A: Zorblax Basics\nPart B: Quazbin Attacks\nPart C: Wexford Defence\nPart D: Capstone"
+
+
+def roadmap_book(pages: int, roadmap_every: int) -> list[str]:
+    bodies = [f"Plain notes page {n}." for n in range(pages)]
+    for page in range(0, pages, roadmap_every):
+        bodies[page] = f"{ROADMAP}\nNotes: the Frimblewick topic of the {NOUNS[page // roadmap_every]} starts."
+    bodies[15] = "Quazbin attacks in depth."
+    bodies[16] = "More Quazbin attacks."
+    bodies[33] = "Part A: Zorblax Basics"
+    return bodies
+
+
+def test_block_of_lines_repeated_on_a_tenth_of_the_pages_is_stripped(tmp_path, index_of):
+    index = index_of([make_pdf(tmp_path / "a.pdf", stamped(roadmap_book(60, 10)))])
+    assert index["Quazbin"] == {"book-1": ["16", "17"]}
+    assert index["Frimblewick"] == {"book-1": ["1", "11", "21", "31", "41", "51"]}
+    assert "Wexford" not in index
+
+
+def test_frequent_line_outside_the_block_is_kept(tmp_path, index_of):
+    index = index_of([make_pdf(tmp_path / "a.pdf", stamped(roadmap_book(60, 10)))])
+    assert index["Zorblax"] == {"book-1": ["34"]}
+
+
+def test_rarer_block_is_kept(tmp_path, index_of):
+    index = index_of([make_pdf(tmp_path / "a.pdf", stamped(roadmap_book(60, 20)))])
+    assert index["Wexford"] == {"book-1": ["1", "21", "41"]}
+
+
+def title_page(number: int) -> str:
+    return (
+        f"Grand Course of Snorkeling\nCopyright 2031 Pelwick Danto and Merribel Faust\n"
+        f"Section {number}: {('Reefs', 'Currents', 'Wrecks')[number - 1]}\nWelcome to the course, section {number}!"
+    )
+
+
+def pointer_page(title: str) -> str:
+    return f"Exercise: {title}\nPlease go to the exercise in the workbook.\nNotes about {title.lower()} follow here."
+
+
+def test_near_identical_page_in_three_books_is_not_indexed(tmp_path, index_of):
+    titles = ("Mapping Lagoons", "Tidal Charts", "Kelp Forests")
+    books = [[title_page(n), pointer_page(titles[n - 1]), f"Quorzle on {titles[n - 1]}."] for n in (1, 2, 3)]
+    index = index_of([make_pdf(tmp_path / f"b{n}.pdf", pages) for n, pages in enumerate(books, start=1)])
+    assert not {"Pelwick", "Danto", "Merribel", "Faust", "2031", "Snorkeling"} & set(index)
+    assert index["Lagoons"] == {"book-1": ["2", "3"]}
+    assert index["Quorzle"] == {"book-1": ["3"], "book-2": ["3"], "book-3": ["3"]}

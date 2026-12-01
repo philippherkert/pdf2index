@@ -6,8 +6,10 @@ from pdf2index.analysis import BookAnalysis
 COMBINED_COVERAGE = 0.9
 MAX_SINGLE_SOURCE_SHARE = 0.5
 MIN_BOILERPLATE_BOOKS = 3
+NEAR_DUPLICATE = 0.4
 
 Keys = list[list[str]]
+LineSets = list[list[frozenset[str]]]
 
 
 def noise_lines(analyses: list[BookAnalysis]) -> set[str]:
@@ -51,9 +53,42 @@ def combined_copies(keys: Keys) -> set[int]:
     return {book for book in books if is_combined_copy(book, keys, holders)}
 
 
-def boilerplate_pages(keys: Keys, books: list[int]) -> dict[int, set[int]]:
-    holders = holders_of(keys, books)
+def line_sets(analyses: list[BookAnalysis], first_page: int) -> LineSets:
+    noise = noise_lines(analyses)
+    return [
+        [
+            frozenset() if page < first_page else frozenset(lines) - noise
+            for page, lines in enumerate(analysis.page_lines)
+        ]
+        for analysis in analyses
+    ]
+
+
+def jaccard(first: frozenset[str], second: frozenset[str]) -> float:
+    return len(first & second) / len(first | second)
+
+
+def pages_by_line(sets: LineSets, books: list[int]) -> dict[str, set[tuple[int, int]]]:
+    found: dict[str, set[tuple[int, int]]] = defaultdict(set)
+    for book in books:
+        for page, lines in enumerate(sets[book]):
+            for line in lines:
+                found[line].add((book, page))
+    return found
+
+
+def similar_books(book: int, lines: frozenset[str], sets: LineSets, by_line: dict) -> set[int]:
+    candidates = {(other, page) for line in lines for other, page in by_line[line] if other != book}
+    return {other for other, page in candidates if jaccard(lines, sets[other][page]) >= NEAR_DUPLICATE}
+
+
+def is_boilerplate(book: int, lines: frozenset[str], sets: LineSets, by_line: dict) -> bool:
+    return bool(lines) and len(similar_books(book, lines, sets, by_line)) >= MIN_BOILERPLATE_BOOKS - 1
+
+
+def boilerplate_pages(sets: LineSets, books: list[int]) -> dict[int, set[int]]:
+    by_line = pages_by_line(sets, books)
     return {
-        book: {page for page, key in enumerate(keys[book]) if key and len(holders[key]) >= MIN_BOILERPLATE_BOOKS}
+        book: {page for page, lines in enumerate(sets[book]) if is_boilerplate(book, lines, sets, by_line)}
         for book in books
     }

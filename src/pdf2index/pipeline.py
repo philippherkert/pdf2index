@@ -3,7 +3,7 @@ from collections.abc import Sequence
 
 from pdf2index.analysis import BookAnalysis, analyze_book
 from pdf2index.cache import cache_file, load_analysis, sha256_of, store_analysis
-from pdf2index.duplicates import Keys, boilerplate_pages, combined_copies, page_keys
+from pdf2index.duplicates import Keys, boilerplate_pages, combined_copies, line_sets, page_keys
 from pdf2index.entries import Located, build_entries
 from pdf2index.index import Index, Skipped
 from pdf2index.matchers import PageLookup
@@ -99,7 +99,7 @@ def build_index(
     every_analysis = analyze_all(books, settings, tracker)
     keys = page_keys(every_analysis, settings.page_offset)
     active, skipped = skip_combined(books, keys, tracker)
-    boilerplate = boilerplate_pages(keys, active)
+    boilerplate = boilerplate_pages(line_sets(every_analysis, settings.page_offset), active)
     analyses = [every_analysis[book] for book in active]
     numbers = [page_numbers(analysis, settings) for analysis in analyses]
     lookups = [
