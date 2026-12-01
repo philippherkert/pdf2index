@@ -39,7 +39,7 @@ def long_form_before(short: str, before: str) -> str | None:
 
 
 def long_form_inside(short: str, inside: str) -> str | None:
-    inside = " ".join(inside.split())
+    inside = " ".join(re.split(r"[,;]", inside)[0].split())
     return inside if schwartz_hearst(short, inside) == inside and plausible(short, inside) else None
 
 
@@ -55,7 +55,7 @@ def definition_at(text: str, match: re.Match) -> tuple[str, str] | None:
         long = long_form_before(inside, before)
         return (inside, long) if long else None
     short = last_word(before)
-    if SHORT_FORM.fullmatch(short) and len(inside.split()) > 1:
+    if SHORT_FORM.fullmatch(short):
         long = long_form_inside(short, inside)
         return (short, long) if long else None
     return None

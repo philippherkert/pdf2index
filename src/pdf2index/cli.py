@@ -43,7 +43,8 @@ def main(
     out: Annotated[Path, typer.Option(help="Where to write the index")],
     password: Annotated[str, typer.Option("--password", "-p", help="Password for encrypted PDFs")] = "",
     max_zipf: Annotated[float, typer.Option(help="Keep words rarer than this Zipf frequency")] = 4.0,
-    max_page_share: Annotated[float, typer.Option(help="Drop terms on more than this share of pages")] = 0.25,
+    max_page_share: Annotated[float, typer.Option(help="Drop terms on more than this share of pages")] = 0.1,
+    share_floor_pages: Annotated[int, typer.Option(help="Never drop a term on at most this many pages")] = 10,
     page_numbers: Annotated[str, typer.Option(help="auto, labels or offset")] = "auto",
     page_offset: Annotated[int, typer.Option(help="Pages before the one numbered 1")] = 2,
     cache_dir: Annotated[Path | None, typer.Option(help="Cache directory")] = None,
@@ -52,6 +53,7 @@ def main(
     settings = Settings(
         max_zipf=max_zipf,
         max_page_share=max_page_share,
+        share_floor_pages=share_floor_pages,
         page_numbers=validated_page_numbers(page_numbers),
         page_offset=page_offset,
         cache=not no_cache,

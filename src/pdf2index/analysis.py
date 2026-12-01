@@ -10,6 +10,7 @@ from pdf2index.tokens import Chunk, chunks_of, page_parts
 
 MAX_PHRASE_WORDS = 4
 WORDLIKE = re.compile(r"(?=.*[^\W\d_])\w{2,}")
+COMPOUND = re.compile(r"(?=.*[^\W\d_])\w+(?:-\w+)+")
 
 
 @dataclass
@@ -27,13 +28,24 @@ def is_phrase_word(part: str) -> bool:
     return WORDLIKE.fullmatch(part) is not None and part.lower() not in STOPWORDS
 
 
+def is_compound(chunk: Chunk) -> bool:
+    return not chunk.technical and COMPOUND.fullmatch(chunk.text) is not None
+
+
+def chunk_tokens(chunk: Chunk) -> list[str | None]:
+    if chunk.technical:
+        return [None]
+    if is_compound(chunk):
+        return [chunk.text]
+    return [part if is_phrase_word(part) else None for part in chunk.parts]
+
+
 def phrase_tokens(chunks: list[Chunk]) -> list[str | None]:
     tokens: list[str | None] = []
     for chunk in chunks:
-        if chunk.broken_before or chunk.technical:
+        if chunk.broken_before:
             tokens.append(None)
-        if not chunk.technical:
-            tokens.extend(part if is_phrase_word(part) else None for part in chunk.parts)
+        tokens.extend(chunk_tokens(chunk))
         if chunk.broken_after:
             tokens.append(None)
     return tokens
@@ -58,7 +70,8 @@ def ngrams(run: list[str]) -> list[str]:
 
 
 def page_words(chunks: list[Chunk]) -> list[str]:
-    return [part for chunk in chunks if not chunk.technical for part in chunk.parts if WORDLIKE.fullmatch(part)]
+    parts = [part for chunk in chunks if not chunk.technical for part in chunk.parts if WORDLIKE.fullmatch(part)]
+    return parts + [chunk.text for chunk in chunks if is_compound(chunk)]
 
 
 def analyze_book(raw: RawBook) -> BookAnalysis:

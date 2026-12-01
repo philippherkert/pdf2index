@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from wordfreq import zipf_frequency
 
 from pdf2index.matchers import AnyOf, Exact, Matcher, Phrase, Technical, Word
+from pdf2index.plurals import fold_plurals
 from pdf2index.settings import Settings
 from pdf2index.stopwords import STOPWORDS
 from pdf2index.tokens import PART
@@ -29,11 +30,19 @@ def is_rare(text: str, settings: Settings) -> bool:
     return zipf(text) < settings.max_zipf
 
 
+def phrase_key(text: str) -> str:
+    return " ".join(PART.findall(text.lower()))
+
+
 def group_by_key(counts: dict[str, int]) -> dict[str, Counter]:
     groups: dict[str, Counter] = defaultdict(Counter)
     for surface, count in counts.items():
-        groups[surface.lower()][surface] += count
+        groups[phrase_key(surface)][surface] += count
     return groups
+
+
+def word_matcher(key: str) -> Matcher:
+    return Phrase(tuple(key.split())) if " " in key else Word(key)
 
 
 def best_surface(surfaces: Counter) -> str:
@@ -45,7 +54,7 @@ def word_terms(key: str, surfaces: Counter, settings: Settings) -> list[Term]:
     if key in STOPWORDS:
         return []
     if is_rare(key, settings) and (len(key) >= 3 or acronyms):
-        return [Term(best_surface(surfaces), Word(key), "word", key)]
+        return [Term(best_surface(surfaces), word_matcher(key), "word", key)]
     return [
         Term(acronym, Exact(acronym), "acronym", acronym)
         for acronym in acronyms
@@ -70,35 +79,44 @@ def is_title(surface: str) -> bool:
     return all(word[0].isupper() for word in surface.split())
 
 
-def select_phrases(counts: dict[str, int], settings: Settings, excluded: set[str]) -> list[Term]:
+def phrase_matcher(keys: list[str]) -> Matcher:
+    phrases = tuple(Phrase(tuple(key.split())) for key in keys)
+    return phrases[0] if len(phrases) == 1 else AnyOf(phrases)
+
+
+def is_fragment(key: str, long_forms: set[str]) -> bool:
+    return any(f" {key} " in f" {long} " for long in long_forms)
+
+
+def select_phrases(counts: dict[str, int], settings: Settings, long_forms: set[str]) -> list[Term]:
     groups = group_by_key(counts)
-    totals = {key: sum(surfaces.values()) for key, surfaces in groups.items()}
-    frequent = {key: total for key, total in totals.items() if total >= settings.min_phrase_pages}
+    lemmas = fold_plurals(set(groups))
+    totals = {lemma: sum(groups[key].total() for key in keys) for lemma, keys in lemmas.items()}
+    frequent = {lemma: total for lemma, total in totals.items() if total >= settings.min_phrase_pages}
     return [
-        Term(best_surface(groups[key]), Phrase(tuple(key.split())), "phrase", key)
-        for key in closed_phrases(frequent) - excluded
-        if is_rare(key, settings) or is_title(best_surface(groups[key]))
+        Term(best_surface(groups[lemma]), phrase_matcher(lemmas[lemma]), "phrase", lemma)
+        for lemma in closed_phrases(frequent)
+        if not is_fragment(lemma, long_forms) and (is_rare(lemma, settings) or is_title(best_surface(groups[lemma])))
     ]
 
 
 def select_technical(counts: dict[str, int]) -> list[Term]:
-    return [Term(text, Technical(text), "technical", text) for text in counts]
+    return [Term(text, Technical(text), "technical", text) for text in counts if "://" not in text]
 
 
 def short_matcher(short: str, settings: Settings) -> Matcher:
     return Word(short.lower()) if is_rare(short.lower(), settings) else Exact(short)
 
 
-def phrase_key(text: str) -> str:
-    return " ".join(PART.findall(text.lower()))
-
-
 def definition_terms(short: str, long: str, settings: Settings) -> list[Term]:
-    matcher = AnyOf((short_matcher(short, settings), Phrase(tuple(phrase_key(long).split()))))
-    key = f"{short}\t{phrase_key(long)}"
+    long_key = phrase_key(long)
+    long_matcher = Phrase(tuple(long_key.split()))
+    matcher = AnyOf((short_matcher(short, settings), long_matcher))
+    key = f"{short}\t{long_key}"
     return [
         Term(f"{long} ({short})", matcher, "definition", key),
         Term(f"{short} ({long})", matcher, "definition", key),
+        Term(long, long_matcher, "long form", long_key),
     ]
 
 
@@ -114,7 +132,7 @@ def select_definitions(counts: dict[str, int], settings: Settings) -> list[Term]
 
 def select_terms(words, phrases, technical, definitions, settings: Settings) -> list[Term]:
     defined = select_definitions(definitions, settings)
-    long_forms = {term.key.split("\t")[1] for term in defined}
+    long_forms = {term.key for term in defined if term.kind == "long form"}
     return (
         select_words(words, settings)
         + select_phrases(phrases, settings, long_forms)

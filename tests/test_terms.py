@@ -96,8 +96,16 @@ def test_technical_tokens_are_kept_on_exact_pages(tmp_path, index_of):
 def test_term_on_too_many_pages_is_dropped(tmp_path, index_of):
     pages = [f"Mimikatz page {i}." for i in range(4)] + filler(6)
     path = make_pdf(tmp_path / "a.pdf", pages)
-    assert "Mimikatz" not in index_of([path], settings=Settings(page_offset=0, max_page_share=0.3, cache=False))
-    assert "Mimikatz" in index_of([path], settings=Settings(page_offset=0, max_page_share=0.5, cache=False))
+    strict = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, cache=False)
+    loose = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, cache=False)
+    assert "Mimikatz" not in index_of([path], settings=strict)
+    assert "Mimikatz" in index_of([path], settings=loose)
+
+
+def test_term_on_few_pages_survives_the_share_limit_in_a_small_corpus(tmp_path, index_of):
+    pages = [f"Mimikatz page {i}." for i in range(4)] + filler(6)
+    settings = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=4, cache=False)
+    assert "Mimikatz" in index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)
 
 
 def test_recurring_rare_phrase_gets_its_own_entry(tmp_path, index_of):
@@ -135,3 +143,70 @@ def test_short_form_repeated_inside_its_parenthesis_is_no_definition(tmp_path, i
     pages = ["Use LDAP (LDAP v3 only) here.", "Nothing."]
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
     assert not any("(" in term for term in index)
+
+
+def test_plural_phrase_is_merged_into_singular(tmp_path, index_of):
+    pages = ["A kerberos ticket here.", "Many kerberos tickets.", "Nothing.", "Two kerberos tickets."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["kerberos ticket"] == {"book-1": ["1", "2", "4"]}
+    assert "kerberos tickets" not in index
+
+
+def test_fragments_of_a_defined_long_form_get_no_entry(tmp_path, index_of):
+    pages = [
+        "The Local Security Authority Subsystem Service (LSASS) runs.",
+        "Dump the Local Security Authority Subsystem Service memory.",
+        "Local Security Authority Subsystem Service again.",
+    ]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    long_form = "local security authority subsystem service"
+    fragments = [term for term in index if " " in term and "(" not in term and term.lower() in long_form]
+    assert fragments == []
+    assert index["LSASS (Local Security Authority Subsystem Service)"] == {"book-1": ["1", "2", "3"]}
+
+
+def test_hyphenated_compound_keeps_its_hyphen(tmp_path, index_of):
+    pages = ["Users must re-authenticate often.", "They re-authenticate daily.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["re-authenticate"] == {"book-1": ["1", "2"]}
+    assert "re authenticate" not in index
+
+
+def test_acronym_is_not_merged_as_a_plural(tmp_path, index_of):
+    pages = ["The DN of the entry.", "Resolve it with DNS.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["DN"] == {"book-1": ["1"]}
+    assert index["DNS"] == {"book-1": ["2"]}
+
+
+def test_long_form_stays_when_its_definition_is_on_too_many_pages(tmp_path, index_of):
+    pages = ["The Lightweight Directory Access Protocol (LDAP) stores.", *[f"LDAP page {i}." for i in range(5)]]
+    pages += ["A lightweight directory access protocol server.", *filler(3)]
+    settings = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, cache=False)
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)
+    assert not [term for term in index if "(" in term]
+    assert index["Lightweight Directory Access Protocol"] == {"book-1": ["1", "7"]}
+
+
+def test_long_form_is_not_listed_twice_when_its_definition_is_kept(tmp_path, index_of):
+    pages = [
+        "The Lightweight Directory Access Protocol (LDAP) stores.",
+        "Query LDAP.",
+        "Lightweight directory access protocol.",
+    ]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert "Lightweight Directory Access Protocol (LDAP)" in index
+    assert "Lightweight Directory Access Protocol" not in index
+
+
+def test_definition_inside_parenthesis_ends_at_a_comma(tmp_path, index_of):
+    pages = ["Use LDAPS (LDAP over TLS/SSL, see below) for safety.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["LDAPS (LDAP over TLS/SSL)"] == {"book-1": ["1"]}
+
+
+def test_urls_get_no_entry_but_hostnames_do(tmp_path, index_of):
+    pages = ["See https://tools.example.org/html/rfc4511 for details.", "Browse ldapwiki.com later."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not [term for term in index if "://" in term]
+    assert index["ldapwiki.com"] == {"book-1": ["2"]}

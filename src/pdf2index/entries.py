@@ -2,6 +2,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from pdf2index.index import Entry, Location
+from pdf2index.plurals import singular_keys
 from pdf2index.settings import Settings
 from pdf2index.sources import label_order
 from pdf2index.terms import Term
@@ -24,24 +25,24 @@ def merge_pages(target: Pages, source: Pages) -> None:
         target.setdefault(book, set()).update(pages)
 
 
-def singular_forms(key: str) -> list[str]:
-    forms = [key[:-1]] if key.endswith("s") and not key.endswith("ss") else []
-    if key.endswith("es"):
-        forms.append(key[:-2])
-    if key.endswith("ies"):
-        forms.append(key[:-3] + "y")
-    return forms
+def mergeable(item: Located) -> bool:
+    return item.term.kind == "word" and not item.term.display.isupper()
 
 
 def merge_plurals(located: list[Located]) -> list[Located]:
-    words = {item.term.key: item for item in located if item.term.kind == "word"}
+    words = {item.term.key: item for item in located if mergeable(item)}
     merged = set()
     for key, item in words.items():
-        singular = next((words[form] for form in singular_forms(key) if form in words), None)
+        singular = next((words[form] for form in singular_keys(key) if form in words), None)
         if singular is not None:
             merge_pages(singular.pages, item.pages)
             merged.add(id(item))
     return [item for item in located if id(item) not in merged]
+
+
+def without_redundant_long_forms(located: list[Located]) -> list[Located]:
+    defined = {item.term.key.split("\t")[1] for item in located if item.term.kind == "definition"}
+    return [item for item in located if not (item.term.kind == "long form" and item.term.key in defined)]
 
 
 def merge_displays(located: list[Located]) -> dict[str, Pages]:
@@ -56,7 +57,7 @@ def wanted(item: Located, total_pages: int, settings: Settings) -> bool:
         return False
     if item.term.kind == "phrase" and item.page_count < settings.min_phrase_pages:
         return False
-    return item.page_count <= settings.max_page_share * total_pages
+    return item.page_count <= max(settings.share_floor_pages, settings.max_page_share * total_pages)
 
 
 def location(label: str, pages: set[int], numbers: list[str | None]) -> Location:
@@ -73,6 +74,6 @@ def build_entries(
 ) -> tuple[Entry, ...]:
     total_pages = sum(1 for book in numbers for number in book if number is not None)
     kept = [item for item in merge_plurals(located) if wanted(item, total_pages, settings)]
-    displays = merge_displays(kept)
+    displays = merge_displays(without_redundant_long_forms(kept))
     ordered = sorted(displays, key=lambda display: (display.lower(), display))
     return tuple(to_entry(display, displays[display], labels, numbers) for display in ordered)

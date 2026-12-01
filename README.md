@@ -33,8 +33,9 @@ other files become `pdf-<position>`. Within an entry, books come first, then wor
 Page numbers are the PDF's page labels when it has them; otherwise the first two pages (cover and front matter)
 are skipped and the third page is page 1. `--page-offset` and `--page-numbers auto|labels|offset` change this.
 
-`--max-zipf` sets how rare a word must be (default 4.0; lower keeps fewer words), `--max-page-share` drops terms
-found on more than that share of all pages (default 0.25).
+`--max-zipf` sets how rare a word must be (default 4.0; lower keeps fewer words). `--max-page-share` drops terms
+found on more than that share of all pages (default 0.1), except terms on at most `--share-floor-pages` pages
+(default 10), so small sets keep their terms.
 
 Each PDF's extracted text and term candidates are cached by SHA-256 of the file, so re-running on a known PDF
 skips the reading step. `--no-cache` turns this off.
@@ -45,7 +46,9 @@ skips the reading step. `--no-cache` turns this off.
 from pdf2index import Settings, build_index, sources_from_paths
 
 books = sources_from_paths(paths, password=None)
-index = build_index(books, Settings(max_zipf=3.8), progress=lambda event: print(event.stage, event.done, event.total, event.eta))
+index = build_index(
+    books, Settings(max_zipf=3.8), progress=lambda event: print(event.stage, event.done, event.total, event.eta)
+)
 text = index.to_text()
 ```
 
