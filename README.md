@@ -44,6 +44,17 @@ are skipped and the third page is page 1. `--page-offset` and `--page-numbers au
 found on more than that share of all pages (default 0.1), except terms on at most `--share-floor-pages` pages
 (default 10), so small sets keep their terms.
 
+Phrases are recurring runs of words between stopwords and punctuation. With the optional `nlp` extra and spaCy's
+small English model installed, a phrase may not start on a verb or adverb nor end on a verb, adverb or adjective,
+which removes most sentence fragments:
+
+```console
+pipx install "pdf2index[nlp]"
+pipx inject pdf2index https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+```
+
+Without the model the phrase boundaries are not checked; `--no-tagging` turns the check off.
+
 Each PDF's extracted text and term candidates are cached by SHA-256 of the file, so re-running on a known PDF
 skips the reading step. `--no-cache` turns this off.
 

@@ -6,6 +6,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 VENV = ROOT / ".venv"
 BIN = VENV / ("Scripts" if sys.platform == "win32" else "bin")
+MODEL_WHEEL = (
+    "https://github.com/explosion/spacy-models/releases/download/"
+    "en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+)
 STEPS = [
     ["ruff", "format", "--check", "."],
     ["ruff", "check", "."],
@@ -21,7 +25,7 @@ def run(command: list[str]) -> None:
 def ensure_environment() -> None:
     if not BIN.exists():
         venv.create(VENV, with_pip=True)
-    run([str(BIN / "python"), "-m", "pip", "install", "-q", "-e", ".[dev]"])
+    run([str(BIN / "python"), "-m", "pip", "install", "-q", "-e", ".[dev,nlp]", MODEL_WHEEL])
 
 
 def main() -> int:

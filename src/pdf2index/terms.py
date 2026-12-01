@@ -30,6 +30,10 @@ def is_rare(text: str, settings: Settings) -> bool:
     return zipf(text) < settings.max_zipf
 
 
+def is_rare_phrase(text: str, settings: Settings) -> bool:
+    return zipf(text) < settings.max_phrase_zipf
+
+
 def phrase_key(text: str) -> str:
     return " ".join(PART.findall(text.lower()))
 
@@ -49,11 +53,11 @@ def best_surface(surfaces: Counter) -> str:
     return max(surfaces, key=lambda surface: (surfaces[surface], surface.islower(), surface))
 
 
-def word_terms(key: str, surfaces: Counter, settings: Settings) -> list[Term]:
+def word_terms(key: str, surfaces: Counter, rare: bool) -> list[Term]:
     acronyms = [surface for surface in surfaces if ACRONYM.fullmatch(surface)]
     if key in STOPWORDS or is_junk_token(key):
         return []
-    if is_rare(key, settings) and (len(key) >= 3 or acronyms):
+    if rare and (len(key) >= 3 or acronyms):
         return [Term(best_surface(surfaces), word_matcher(key), "word", key)]
     return [
         Term(acronym, Exact(acronym), "acronym", acronym)
@@ -62,8 +66,15 @@ def word_terms(key: str, surfaces: Counter, settings: Settings) -> list[Term]:
     ]
 
 
+def rare_keys(keys: set[str], settings: Settings) -> set[str]:
+    families = fold_plurals(keys).values()
+    return {key for forms in families if any(is_rare(form, settings) for form in forms) for key in forms}
+
+
 def select_words(counts: dict[str, int], settings: Settings) -> list[Term]:
-    return [term for key, surfaces in group_by_key(counts).items() for term in word_terms(key, surfaces, settings)]
+    groups = group_by_key(counts)
+    rare = rare_keys(set(groups), settings)
+    return [term for key, surfaces in groups.items() for term in word_terms(key, surfaces, key in rare)]
 
 
 def closed_phrases(counts: dict[str, int]) -> set[str]:
@@ -84,8 +95,8 @@ def phrase_matcher(keys: list[str]) -> Matcher:
     return phrases[0] if len(phrases) == 1 else AnyOf(phrases)
 
 
-def is_fragment(key: str, long_forms: set[str]) -> bool:
-    return any(f" {key} " in f" {long} " for long in long_forms)
+def is_phrase_term(forms: list[str], surface: str, settings: Settings) -> bool:
+    return is_title(surface) or any(is_rare_phrase(form, settings) for form in forms)
 
 
 def select_phrases(counts: dict[str, int], settings: Settings, long_forms: set[str]) -> list[Term]:
@@ -96,7 +107,7 @@ def select_phrases(counts: dict[str, int], settings: Settings, long_forms: set[s
     return [
         Term(best_surface(groups[lemma]), phrase_matcher(lemmas[lemma]), "phrase", lemma)
         for lemma in closed_phrases(frequent)
-        if not is_fragment(lemma, long_forms) and (is_rare(lemma, settings) or is_title(best_surface(groups[lemma])))
+        if lemma not in long_forms and is_phrase_term(lemmas[lemma], best_surface(groups[lemma]), settings)
     ]
 
 

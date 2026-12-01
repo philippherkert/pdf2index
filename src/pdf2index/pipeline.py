@@ -12,6 +12,7 @@ from pdf2index.pdf import count_pages, read_book
 from pdf2index.progress import ProgressCallback, Tracker
 from pdf2index.settings import Settings
 from pdf2index.sources import BookSource, label_order
+from pdf2index.tagging import tagging_enabled
 from pdf2index.terms import Term, select_terms
 
 LOCATE_BATCH = 500
@@ -34,7 +35,7 @@ def analyze(book: BookSource, settings: Settings, tracker: Tracker, cached: Book
         tracker.advance(len(cached.pages))
         return cached
     raw = read_book(book.path, book.password, tracker.advance)
-    return analyze_book(raw)
+    return analyze_book(raw, tagging_enabled(settings))
 
 
 def analyze_all(books: Sequence[BookSource], settings: Settings, tracker: Tracker) -> list[BookAnalysis]:

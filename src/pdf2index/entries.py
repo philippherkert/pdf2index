@@ -45,6 +45,28 @@ def without_redundant_long_forms(located: list[Located]) -> list[Located]:
     return [item for item in located if not (item.term.kind == "long form" and item.term.key in defined)]
 
 
+def is_inside(fragment: str, long_form: str) -> bool:
+    return fragment != long_form and f" {fragment} " in f" {long_form} "
+
+
+def enclosing_pages(fragment: str, long_forms: list[Located]) -> Pages:
+    pages: Pages = {}
+    for item in long_forms:
+        if is_inside(fragment, item.term.key):
+            merge_pages(pages, item.pages)
+    return pages
+
+
+def only_inside(item: Located, long_forms: list[Located]) -> bool:
+    enclosing = enclosing_pages(item.term.key, long_forms)
+    return bool(enclosing) and all(pages <= enclosing.get(book, set()) for book, pages in item.pages.items())
+
+
+def without_enclosed_fragments(located: list[Located]) -> list[Located]:
+    long_forms = [item for item in located if item.term.kind == "long form"]
+    return [item for item in located if not (item.term.kind == "phrase" and only_inside(item, long_forms))]
+
+
 def merge_displays(located: list[Located]) -> dict[str, Pages]:
     by_display: dict[str, Pages] = defaultdict(dict)
     for item in located:
@@ -73,7 +95,7 @@ def build_entries(
     located: list[Located], labels: list[str], numbers: list[list[str | None]], settings: Settings
 ) -> tuple[Entry, ...]:
     total_pages = sum(1 for book in numbers for number in book if number is not None)
-    kept = [item for item in merge_plurals(located) if wanted(item, total_pages, settings)]
+    kept = [item for item in without_enclosed_fragments(merge_plurals(located)) if wanted(item, total_pages, settings)]
     displays = merge_displays(without_redundant_long_forms(kept))
     ordered = sorted(displays, key=lambda display: (display.lower(), display))
     return tuple(to_entry(display, displays[display], labels, numbers) for display in ordered)

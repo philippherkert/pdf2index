@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass
 
 BREAK = "|"
+WHITESPACE_RUN = re.compile(r"\S+")
 PART = re.compile(r"\w+")
 LEADING = "\"'([{<"
 TRAILING = "\"')]}>,;:!?."
@@ -46,6 +47,7 @@ class Chunk:
     text: str
     broken_before: bool
     broken_after: bool
+    start: int = 0
 
     @property
     def technical(self) -> bool:
@@ -56,17 +58,18 @@ class Chunk:
         return PART.findall(self.text)
 
 
-def to_chunk(raw: str) -> Chunk:
+def to_chunk(raw: str, offset: int = 0) -> Chunk:
     text = raw.lstrip(LEADING).rstrip(TRAILING)
     if text.startswith("-") and not re.match(r"--?[A-Za-z]", text):
         text = text.lstrip("-")
     if not text:
-        return Chunk("", True, True)
-    return Chunk(text, len(text) < len(raw) and not raw.startswith(text), not raw.endswith(text))
+        return Chunk("", True, True, offset)
+    broken_before = len(text) < len(raw) and not raw.startswith(text)
+    return Chunk(text, broken_before, not raw.endswith(text), offset + raw.find(text))
 
 
 def chunks_of(text: str) -> list[Chunk]:
-    return [to_chunk(raw) for raw in text.split()]
+    return [to_chunk(match[0], match.start()) for match in WHITESPACE_RUN.finditer(text)]
 
 
 def page_parts(chunks: list[Chunk]) -> list[str]:

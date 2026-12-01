@@ -8,8 +8,9 @@ from platformdirs import user_cache_dir
 
 from pdf2index.analysis import BookAnalysis
 from pdf2index.settings import Settings
+from pdf2index.tagging import tagging_enabled
 
-PIPELINE_VERSION = "2.1.0"
+PIPELINE_VERSION = "2.2.0"
 
 
 def sha256_of(path: Path) -> str:
@@ -24,7 +25,8 @@ def cache_file(settings: Settings, sha256: str) -> Path | None:
     if not settings.cache:
         return None
     directory = settings.cache_dir or Path(user_cache_dir("pdf2index"))
-    return directory / f"{sha256}-{PIPELINE_VERSION}.json.gz"
+    variant = "tagged" if tagging_enabled(settings) else "plain"
+    return directory / f"{sha256}-{PIPELINE_VERSION}-{variant}.json.gz"
 
 
 def load_analysis(file: Path | None) -> BookAnalysis | None:

@@ -241,3 +241,71 @@ def test_percent_encoded_payloads_and_long_blobs_get_no_entry(tmp_path, index_of
     assert index["%2e%2e%2f"] == {"book-1": ["1"]}
     assert index[path] == {"book-1": ["3"]}
     assert index["../../etc/passwd"] == {"book-1": ["3"]}
+
+
+SENTENCES = ["The proxy intercepts traffic silently.", "Later the proxy intercepts traffic silently again."]
+VERB_OR_ADVERB = {"intercepts", "silently", "later", "again"}
+
+
+def phrases_in(index: dict) -> list[list[str]]:
+    return [term.lower().split() for term in index if " " in term and "(" not in term]
+
+
+def test_phrase_neither_starts_nor_ends_on_a_verb_or_adverb(tmp_path, index_of):
+    phrases = phrases_in(index_of([make_pdf(tmp_path / "a.pdf", SENTENCES)]))
+    assert ["proxy", "intercepts", "traffic"] in phrases
+    assert not [words for words in phrases if {words[0], words[-1]} & VERB_OR_ADVERB]
+
+
+def test_phrase_boundaries_are_unchecked_without_tagging(tmp_path, index_of):
+    settings = Settings(page_offset=0, max_page_share=1.0, cache=False, tag_phrases=False)
+    phrases = phrases_in(index_of([make_pdf(tmp_path / "a.pdf", SENTENCES)], settings=settings))
+    assert [words for words in phrases if words[-1] == "silently"]
+
+
+def test_recurring_phrase_of_common_words_is_kept(tmp_path, index_of):
+    pages = ["Never log sensitive data here.", "Nothing.", "Encrypt sensitive data at rest."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["sensitive data"] == {"book-1": ["1", "3"]}
+
+
+def test_phrase_does_not_begin_with_a_pointing_word(tmp_path, index_of):
+    pages = [
+        "Open the next proxy chain.",
+        "Then the next proxy chain.",
+        "Several requests failed.",
+        "Several requests.",
+    ]
+    phrases = phrases_in(index_of([make_pdf(tmp_path / "a.pdf", pages)]))
+    assert ["proxy", "chain"] in phrases
+    assert not [words for words in phrases if words[0] in {"next", "several"}]
+
+
+def test_words_inside_paths_and_file_names_are_entries(tmp_path, index_of):
+    pages = ["Load /opt/Quazbinpro/settings.json now.", "Nothing.", "Edit C:\\Quazbinpro\\run.bat later."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["/opt/Quazbinpro/settings.json"] == {"book-1": ["1"]}
+    assert index["Quazbinpro"] == {"book-1": ["1", "3"]}
+
+
+def test_singular_joins_its_rare_plural(tmp_path, index_of):
+    pages = ["Two breaches happened.", "One breach happened.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["breach"] == {"book-1": ["1", "2"]}
+
+
+def test_fragment_of_a_long_form_used_on_its_own_gets_an_entry(tmp_path, index_of):
+    pages = [
+        "The Remote Code Execution (RCE) bug.",
+        "Remote code execution again.",
+        "Achieve code execution quickly.",
+        "Stable code execution matters.",
+    ]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["code execution"] == {"book-1": ["1", "2", "3", "4"]}
+
+
+def test_phrase_joins_its_rarer_plural(tmp_path, index_of):
+    pages = ["Check the status codes here.", "One status code there.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["status code"] == {"book-1": ["1", "2"]}
