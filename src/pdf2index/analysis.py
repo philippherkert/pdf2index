@@ -105,13 +105,16 @@ def runs_of(tokens: list[PhraseToken | None]) -> list[list[PhraseToken]]:
     return [run for run in runs if len(run) > 1]
 
 
+def is_ngram(tokens: list[PhraseToken]) -> bool:
+    distinct = len({token.text.lower() for token in tokens}) == len(tokens)
+    return distinct and tokens[0].can_start and tokens[-1].can_end
+
+
 def ngrams(run: list[PhraseToken]) -> list[str]:
-    return [
-        " ".join(token.text for token in run[start : start + size])
-        for size in range(2, MAX_PHRASE_WORDS + 1)
-        for start in range(len(run) - size + 1)
-        if run[start].can_start and run[start + size - 1].can_end
+    grams = [
+        run[start : start + size] for size in range(2, MAX_PHRASE_WORDS + 1) for start in range(len(run) - size + 1)
     ]
+    return [" ".join(token.text for token in gram) for gram in grams if is_ngram(gram)]
 
 
 def page_words(chunks: list[Chunk]) -> list[str]:

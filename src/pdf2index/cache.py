@@ -10,7 +10,7 @@ from pdf2index.analysis import BookAnalysis
 from pdf2index.settings import Settings
 from pdf2index.tagging import tagging_enabled
 
-PIPELINE_VERSION = "2.2.0"
+PIPELINE_VERSION = "2.3.0"
 
 
 def sha256_of(path: Path) -> str:

@@ -309,3 +309,10 @@ def test_phrase_joins_its_rarer_plural(tmp_path, index_of):
     pages = ["Check the status codes here.", "One status code there.", "Nothing."]
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
     assert index["status code"] == {"book-1": ["1", "2"]}
+
+
+def test_phrase_repeating_a_word_gets_no_entry(tmp_path, index_of):
+    pages = ["Zorblatt Quazbin\nZorblatt Quazbin explained.", "Zorblatt Quazbin\nZorblatt Quazbin again."]
+    phrases = phrases_in(index_of([make_pdf(tmp_path / "a.pdf", pages)]))
+    assert ["zorblatt", "quazbin"] in phrases
+    assert not [words for words in phrases if len(set(words)) < len(words)]
