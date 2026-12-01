@@ -24,6 +24,21 @@ TECHNICAL = re.compile(
         ]
     )
 )
+PERCENT_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
+PATH_START = re.compile(r"(?:~|\.{1,2})?/|[A-Za-z]:\\|\\\\")
+MAX_TOKEN_LENGTH = 40
+MAX_ENCODED_LENGTH = 12
+MAX_ENCODED_SHARE = 0.5
+
+
+def encoded_share(text: str) -> float:
+    return 3 * len(PERCENT_ESCAPE.findall(text)) / len(text)
+
+
+def is_junk_token(text: str) -> bool:
+    if len(text) > MAX_ENCODED_LENGTH and encoded_share(text) >= MAX_ENCODED_SHARE:
+        return True
+    return len(text) > MAX_TOKEN_LENGTH and PATH_START.match(text) is None
 
 
 @dataclass(frozen=True)

@@ -6,8 +6,8 @@
 Builds a printed-style keyword index from PDF workbooks, like an analog Ctrl+F for open-book exams:
 
 ```
-Kerberoasting: book-1(14, 15) | workbook-2(3)
-LDAP (Lightweight Directory Access Protocol): book-2(4, 7, 9)
+Kerberoasting: 1 (14, 15), 7 (3)
+LDAP (Lightweight Directory Access Protocol): 2 (4, 7, 9)
 ```
 
 Every term is listed with **every** page it occurs on. Terms are words rare in general English
@@ -28,7 +28,14 @@ pdf2index *.pdf --password "$(<password.txt)" --out index.txt
 ```
 
 Books are labelled from their file names (`Book 3 ...` becomes `book-3`, `Workbook 1 ...` becomes `workbook-1`);
-other files become `pdf-<position>`. Within an entry, books come first, then workbooks, each by number.
+other files become `pdf-<position>`. The index numbers the books 1..n in that order: books by number, then
+workbooks by number, then other files. The CLI prints the legend; `index.legend` maps number to label.
+
+Text that is not content is left out:
+- lines repeated on most pages of a book (running headers, footers, licence watermarks),
+- pages identical in three or more input PDFs (catalogue and advert pages),
+- an input whose pages are nearly all copies of pages spread over the other inputs (a combined "all books"
+  PDF). It is skipped and reported in `index.skipped`, in a `skip` progress event and by the CLI.
 
 Page numbers are the PDF's page labels when it has them; otherwise the first two pages (cover and front matter)
 are skipped and the third page is page 1. `--page-offset` and `--page-numbers auto|labels|offset` change this.

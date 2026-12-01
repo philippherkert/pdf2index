@@ -3,14 +3,15 @@ from collections.abc import Sequence
 
 from pdf2index.analysis import BookAnalysis, analyze_book
 from pdf2index.cache import cache_file, load_analysis, sha256_of, store_analysis
+from pdf2index.duplicates import Keys, boilerplate_pages, combined_copies, page_keys
 from pdf2index.entries import Located, build_entries
-from pdf2index.index import Index
+from pdf2index.index import Index, Skipped
 from pdf2index.matchers import PageLookup
 from pdf2index.numbering import page_numbers
 from pdf2index.pdf import count_pages, read_book
 from pdf2index.progress import ProgressCallback, Tracker
 from pdf2index.settings import Settings
-from pdf2index.sources import BookSource
+from pdf2index.sources import BookSource, label_order
 from pdf2index.terms import Term, select_terms
 
 LOCATE_BATCH = 500
@@ -73,8 +74,19 @@ def locate(terms: list[Term], lookups: list[PageLookup], tracker: Tracker) -> li
     return located
 
 
-def indexed_pages(numbers: list[str | None]) -> list[int]:
-    return [page for page, number in enumerate(numbers) if number is not None]
+COMBINED_REASON = "combined copy of the other inputs: nearly all its pages appear in them"
+
+
+def indexed_pages(numbers: list[str | None], excluded: set[int]) -> list[int]:
+    return [page for page, number in enumerate(numbers) if number is not None and page not in excluded]
+
+
+def skip_combined(books: Sequence[BookSource], keys: Keys, tracker: Tracker) -> tuple[list[int], list[Skipped]]:
+    combined = combined_copies(keys)
+    skipped = [Skipped(books[book].label, COMBINED_REASON) for book in sorted(combined)]
+    for item in skipped:
+        tracker.note("skip", f"{item.label}: {item.reason}")
+    return [book for book in range(len(books)) if book not in combined], skipped
 
 
 def build_index(
@@ -83,9 +95,17 @@ def build_index(
     settings = settings or Settings()
     require_unique_labels(books)
     tracker = Tracker(progress)
-    analyses = analyze_all(books, settings, tracker)
+    every_analysis = analyze_all(books, settings, tracker)
+    keys = page_keys(every_analysis, settings.page_offset)
+    active, skipped = skip_combined(books, keys, tracker)
+    boilerplate = boilerplate_pages(keys, active)
+    analyses = [every_analysis[book] for book in active]
     numbers = [page_numbers(analysis, settings) for analysis in analyses]
-    lookups = [PageLookup(analysis, indexed_pages(n)) for analysis, n in zip(analyses, numbers, strict=True)]
+    lookups = [
+        PageLookup(analysis, indexed_pages(book_numbers, boilerplate[book]))
+        for analysis, book_numbers, book in zip(analyses, numbers, active, strict=True)
+    ]
     located = locate(collect_terms(analyses, settings), lookups, tracker)
-    labels = [book.label for book in books]
-    return Index(tuple(labels), build_entries(located, labels, numbers, settings))
+    labels = [books[book].label for book in active]
+    ordered = sorted(labels, key=lambda label: label_order(label, labels.index(label)))
+    return Index(tuple(ordered), build_entries(located, labels, numbers, settings), tuple(skipped))

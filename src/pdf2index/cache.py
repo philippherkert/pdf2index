@@ -9,7 +9,7 @@ from platformdirs import user_cache_dir
 from pdf2index.analysis import BookAnalysis
 from pdf2index.settings import Settings
 
-PIPELINE_VERSION = "2.0.0"
+PIPELINE_VERSION = "2.1.0"
 
 
 def sha256_of(path: Path) -> str:

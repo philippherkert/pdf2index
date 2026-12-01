@@ -8,7 +8,7 @@ from pdf2index.matchers import AnyOf, Exact, Matcher, Phrase, Technical, Word
 from pdf2index.plurals import fold_plurals
 from pdf2index.settings import Settings
 from pdf2index.stopwords import STOPWORDS
-from pdf2index.tokens import PART
+from pdf2index.tokens import PART, is_junk_token
 
 ACRONYM = re.compile(r"(?=(?:[^A-Z]*[A-Z]){2})[A-Z][A-Z0-9]+")
 MAX_COMMON_ACRONYM_LENGTH = 4
@@ -51,7 +51,7 @@ def best_surface(surfaces: Counter) -> str:
 
 def word_terms(key: str, surfaces: Counter, settings: Settings) -> list[Term]:
     acronyms = [surface for surface in surfaces if ACRONYM.fullmatch(surface)]
-    if key in STOPWORDS:
+    if key in STOPWORDS or is_junk_token(key):
         return []
     if is_rare(key, settings) and (len(key) >= 3 or acronyms):
         return [Term(best_surface(surfaces), word_matcher(key), "word", key)]
@@ -101,7 +101,11 @@ def select_phrases(counts: dict[str, int], settings: Settings, long_forms: set[s
 
 
 def select_technical(counts: dict[str, int]) -> list[Term]:
-    return [Term(text, Technical(text), "technical", text) for text in counts if "://" not in text]
+    return [
+        Term(text, Technical(text), "technical", text)
+        for text in counts
+        if "://" not in text and not is_junk_token(text)
+    ]
 
 
 def short_matcher(short: str, settings: Settings) -> Matcher:

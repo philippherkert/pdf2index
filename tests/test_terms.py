@@ -180,7 +180,10 @@ def test_acronym_is_not_merged_as_a_plural(tmp_path, index_of):
 
 
 def test_long_form_stays_when_its_definition_is_on_too_many_pages(tmp_path, index_of):
-    pages = ["The Lightweight Directory Access Protocol (LDAP) stores.", *[f"LDAP page {i}." for i in range(5)]]
+    pages = [
+        "The Lightweight Directory Access Protocol (LDAP) stores.",
+        *[f"LDAP {word}." for word in ("bind", "search", "modify", "delete", "compare")],
+    ]
     pages += ["A lightweight directory access protocol server.", *filler(3)]
     settings = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, cache=False)
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)
@@ -210,3 +213,31 @@ def test_urls_get_no_entry_but_hostnames_do(tmp_path, index_of):
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
     assert not [term for term in index if "://" in term]
     assert index["ldapwiki.com"] == {"book-1": ["2"]}
+
+
+def test_contractions_leave_no_word_stumps(tmp_path, index_of):
+    pages = ["The scanner doesn't stop and ISN'T slow.", "Grimbleton's proxy works.", "Grimbleton's again."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not {"doesn", "isn", "doesn't"} & {term.lower() for term in index}
+    assert index["Grimbleton"] == {"book-1": ["2", "3"]}
+
+
+def test_letter_o_used_as_a_bullet_is_not_glued_to_the_word(tmp_path, index_of):
+    pages = ["Options:\noZorblatt username checks\noFrimble password checks", "Zorblatt and Frimble."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not [term for term in index if term.startswith(("oZ", "oF"))]
+    assert index["Zorblatt"] == {"book-1": ["1", "2"]}
+
+
+def test_percent_encoded_payloads_and_long_blobs_get_no_entry(tmp_path, index_of):
+    payload = "%3Cscript%3Ealert%2842%29%3B%3C%2Fscript%3E"
+    blob = "QKMJUW4OTYHIZDUMR2MJUW4ORPMJUW4ORPOVZXEL3TMJUW4L3ON5WG6Z3JNYFHG"
+    path = "/opt/lists/discovery/filename-dirname-bruteforce/small-directories-lowercase.txt"
+    pages = [f"Send {payload} or %00 or %2e%2e%2f now.", f"Decode {blob} first.", f"Use {path} and ../../etc/passwd."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert payload not in index
+    assert blob not in index
+    assert index["%00"] == {"book-1": ["1"]}
+    assert index["%2e%2e%2f"] == {"book-1": ["1"]}
+    assert index[path] == {"book-1": ["3"]}
+    assert index["../../etc/passwd"] == {"book-1": ["3"]}

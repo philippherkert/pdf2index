@@ -1,4 +1,4 @@
-from pdf2index.index import Entry, Index, Location
+from pdf2index.index import Entry, Index, Location, Skipped
 from pdf2index.pdf import PdfPasswordError
 from pdf2index.pipeline import build_index
 from pdf2index.progress import ProgressEvent
@@ -14,6 +14,7 @@ __all__ = [
     "PdfPasswordError",
     "ProgressEvent",
     "Settings",
+    "Skipped",
     "build_index",
     "label_from_filename",
     "render_text",

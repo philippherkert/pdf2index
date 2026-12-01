@@ -66,6 +66,9 @@ def main(
     except PdfPasswordError as error:
         console.print(f"[red]{error}[/red]")
         raise typer.Exit(1) from error
+    for skipped in index.skipped:
+        console.print(f"skipped {skipped.label}: {skipped.reason}")
+    console.print("books: " + ", ".join(f"{number} = {label}" for number, label in index.legend.items()))
     out.write_text(index.to_text(), encoding="utf-8")
     console.print(f"{len(index.entries)} terms written to {out}")
 

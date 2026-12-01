@@ -10,6 +10,7 @@ class ProgressEvent:
     total: int
     elapsed: float
     eta: float | None
+    detail: str = ""
 
 
 ProgressCallback = Callable[[ProgressEvent], None]
@@ -43,6 +44,10 @@ class Tracker:
     def finish(self) -> None:
         self.done = self.total
         self.emit()
+
+    def note(self, stage: str, detail: str) -> None:
+        if self.callback is not None:
+            self.callback(ProgressEvent(stage, 1, 1, 0.0, 0.0, detail))
 
     def emit(self) -> None:
         if self.callback is None:

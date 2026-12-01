@@ -3,7 +3,8 @@ from collections import Counter
 from dataclasses import dataclass
 
 from pdf2index.abbreviations import definitions_in
-from pdf2index.normalize import normalize_book
+from pdf2index.lines import page_shapes, repeated_shapes, shape_id, without_shapes
+from pdf2index.normalize import join_book_breaks, normalize_page
 from pdf2index.pdf import RawBook
 from pdf2index.stopwords import STOPWORDS
 from pdf2index.tokens import Chunk, chunks_of, page_parts
@@ -22,6 +23,8 @@ class BookAnalysis:
     phrases: dict[str, int]
     technical: dict[str, int]
     definitions: dict[str, int]
+    page_lines: list[list[str]]
+    repeated_lines: list[str]
 
 
 def is_phrase_word(part: str) -> bool:
@@ -74,8 +77,14 @@ def page_words(chunks: list[Chunk]) -> list[str]:
     return parts + [chunk.text for chunk in chunks if is_compound(chunk)]
 
 
+def line_ids(page: str) -> list[str]:
+    return [shape_id(shape) for shape in page_shapes(page)]
+
+
 def analyze_book(raw: RawBook) -> BookAnalysis:
-    texts = normalize_book(raw.pages)
+    normalized = [normalize_page(page) for page in raw.pages]
+    repeated = repeated_shapes(normalized)
+    texts = join_book_breaks([without_shapes(page, repeated) for page in normalized])
     paged_chunks = [chunks_of(text) for text in texts]
     words, phrases, technical, definitions = Counter(), Counter(), Counter(), Counter()
     for text, chunks in zip(texts, paged_chunks, strict=True):
@@ -91,4 +100,6 @@ def analyze_book(raw: RawBook) -> BookAnalysis:
         phrases=dict(phrases),
         technical=dict(technical),
         definitions=dict(definitions),
+        page_lines=[line_ids(page) for page in normalized],
+        repeated_lines=sorted(shape_id(shape) for shape in repeated),
     )

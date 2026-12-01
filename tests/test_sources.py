@@ -3,7 +3,6 @@ from pathlib import Path
 import pytest
 
 from pdf2index import BookSource, Settings, build_index, label_from_filename, sources_from_paths
-from tests.parse import parse_index
 from tests.pdfs import make_pdf
 
 
@@ -30,11 +29,14 @@ def test_unlabelled_files_get_numbered_labels_in_input_order():
 
 def test_books_come_before_workbooks_ordered_by_number(tmp_path):
     labels = ["workbook-2", "book-10", "pdf-3", "workbook-1", "book-2"]
-    paths = [make_pdf(tmp_path / f"{label}.pdf", ["Mimikatz."]) for label in labels]
+    words = ("river", "kitchen", "letter", "window", "garden")
+    paths = [
+        make_pdf(tmp_path / f"{label}.pdf", [f"Mimikatz {word}."]) for label, word in zip(labels, words, strict=True)
+    ]
     books = [BookSource(path, label) for path, label in zip(paths, labels, strict=True)]
-    text = build_index(books, settings=Settings(page_offset=0, max_page_share=1.0, cache=False)).to_text()
-    assert list(parse_index(text)["Mimikatz"]) == ["book-2", "book-10", "workbook-1", "workbook-2", "pdf-3"]
-    assert text.startswith("Mimikatz: book-2(1) | book-10(1) | workbook-1(1)")
+    index = build_index(books, settings=Settings(page_offset=0, max_page_share=1.0, cache=False))
+    assert index.legend == {1: "book-2", 2: "book-10", 3: "workbook-1", 4: "workbook-2", 5: "pdf-3"}
+    assert index.to_text() == "Mimikatz: 1 (1), 2 (1), 3 (1), 4 (1), 5 (1)\n"
 
 
 def test_duplicate_labels_are_refused(tmp_path):

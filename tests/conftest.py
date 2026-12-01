@@ -15,6 +15,7 @@ def sources(paths: list[Path], passwords: dict[Path, str] | None = None) -> list
 @pytest.fixture
 def index_of():
     def run(paths: list[Path], settings: Settings = PLAIN, passwords=None) -> dict[str, dict[str, list[str]]]:
-        return parse_index(build_index(sources(paths, passwords), settings=settings).to_text())
+        index = build_index(sources(paths, passwords), settings=settings)
+        return parse_index(index.to_text(), index.legend)
 
     return run

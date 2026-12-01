@@ -3,6 +3,9 @@ import unicodedata
 
 LINE_BREAK = re.compile(r"(\w+)(?:\x02\s*|-[ \t]*\r?\n\s*)(\w+)")
 COMPOUND = re.compile(r"\w+(?:-\w+)+")
+NEGATION = re.compile(r"(?<=\w)n't\b", re.IGNORECASE)
+CLITIC = re.compile(r"(?<=\w)'(?:s|re|ll|ve|d|m)\b", re.IGNORECASE)
+O_BULLET = re.compile(r"^o(?=[A-Z][a-z])", re.MULTILINE)
 TRANSLATION = str.maketrans(
     {
         "\N{SOFT HYPHEN}": "",
@@ -21,8 +24,13 @@ TRANSLATION = str.maketrans(
 )
 
 
+def without_contractions(text: str) -> str:
+    return CLITIC.sub("", NEGATION.sub(" not", text))
+
+
 def normalize_page(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).translate(TRANSLATION)
+    text = unicodedata.normalize("NFKC", text).translate(TRANSLATION)
+    return O_BULLET.sub("", without_contractions(text))
 
 
 def compounds_in(pages: list[str]) -> set[str]:
@@ -37,7 +45,10 @@ def join_line_breaks(text: str, compounds: set[str]) -> str:
     return LINE_BREAK.sub(resolve, text)
 
 
+def join_book_breaks(pages: list[str]) -> list[str]:
+    compounds = compounds_in(pages)
+    return [join_line_breaks(page, compounds) for page in pages]
+
+
 def normalize_book(pages: list[str]) -> list[str]:
-    normalized = [normalize_page(page) for page in pages]
-    compounds = compounds_in(normalized)
-    return [join_line_breaks(page, compounds) for page in normalized]
+    return join_book_breaks([normalize_page(page) for page in pages])

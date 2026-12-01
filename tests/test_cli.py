@@ -17,7 +17,10 @@ def test_cli_writes_the_index(tmp_path):
     out = tmp_path / "index.txt"
     result = run_cli(first, second, "--out", out, "--password", "pw", "--max-page-share", "1", "--no-cache")
     assert result.returncode == 0, result.stderr
-    assert parse_index(out.read_text())["Mimikatz"] == {"book-1": ["1"], "workbook-1": ["2"]}
+    assert parse_index(out.read_text(), {1: "book-1", 2: "workbook-1"})["Mimikatz"] == {
+        "book-1": ["1"],
+        "workbook-1": ["2"],
+    }
 
 
 def test_cli_reports_a_wrong_password_without_a_traceback(tmp_path):
@@ -26,3 +29,12 @@ def test_cli_reports_a_wrong_password_without_a_traceback(tmp_path):
     assert result.returncode != 0
     assert "a.pdf" in result.stderr + result.stdout
     assert "Traceback" not in result.stderr
+
+
+def test_cli_names_a_skipped_combined_copy(tmp_path):
+    books = [[f"Zorblatt {word} lesson."] for word in ("first", "second", "third")]
+    paths = [make_pdf(tmp_path / f"Book {n}.pdf", pages) for n, pages in enumerate(books, start=1)]
+    combined = make_pdf(tmp_path / "all.pdf", [page for pages in books for page in pages])
+    result = run_cli(*paths, combined, "--out", tmp_path / "i.txt", "--page-offset", "0", "--no-cache")
+    assert result.returncode == 0, result.stderr
+    assert "skipped pdf-4: combined copy" in " ".join(result.stderr.split())

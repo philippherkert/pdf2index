@@ -17,8 +17,8 @@ from pdf2index.plurals import singular_keys
 V1_COMMIT = "5452900"
 V1_FILES = ("__init__.py", "__main__.py", "keywords.py", "pdf.py")
 V1_LINE = re.compile(r"^(?P<term>.+?): (?P<books>\d+\(.*\))$")
-V2_LINE = re.compile(r"^(?P<term>.+?): (?P<books>[\w-]+\(.*\))$")
-LOCATION = re.compile(r"(?P<book>[\w-]+)\((?P<pages>[^)]*)\)")
+V2_LINE = re.compile(r"^(?P<term>.+?): (?P<books>\d+ \(.*\))$")
+LOCATION = re.compile(r"(?P<book>\d+) ?\((?P<pages>[^)]*)\)")
 Pages = set[tuple[int, str]]
 
 
@@ -41,7 +41,7 @@ def parse(text: str, line_pattern: re.Pattern, book_numbers: dict[str, int]) -> 
         if match is None:
             continue
         pages = {
-            (book_numbers.get(location["book"], 0), page)
+            (book_numbers[location["book"]], page)
             for location in LOCATION.finditer(match["books"])
             for page in location["pages"].split(", ")
             if page
@@ -71,12 +71,17 @@ def fold_into(v1: Run, v2: Run) -> None:
             v1.entries.setdefault(singular, set()).update(v1.entries.pop(key))
 
 
+def read_v1(pdfs: list[Path], out: Path) -> Run:
+    return Run(*parse(out.read_text(), V1_LINE, {str(n): n for n in range(1, len(pdfs) + 1)}), 0.0)
+
+
 def run_v1(pdfs: list[Path], python: Path, source: Path, out: Path) -> Run:
     call = f"from pdf2index.__main__ import main; main({[str(p.resolve()) for p in pdfs]!r}, out={str(out)!r})"
     started = time.monotonic()
     subprocess.run([str(python), "-c", call], check=True, cwd=source)
-    seconds = time.monotonic() - started
-    return Run(*parse(out.read_text(), V1_LINE, {str(n): n for n in range(1, len(pdfs) + 1)}), seconds)
+    run = read_v1(pdfs, out)
+    run.seconds = time.monotonic() - started
+    return run
 
 
 def run_v2(pdfs: list[Path], settings: Settings) -> Run:
@@ -84,7 +89,8 @@ def run_v2(pdfs: list[Path], settings: Settings) -> Run:
     started = time.monotonic()
     index = build_index(sources, settings)
     seconds = time.monotonic() - started
-    numbers = {source.label: position for position, source in enumerate(sources, start=1)}
+    positions = {source.label: position for position, source in enumerate(sources, start=1)}
+    numbers = {str(number): positions[label] for number, label in index.legend.items()}
     return Run(*parse(index.to_text(), V2_LINE, numbers), seconds)
 
 
@@ -170,11 +176,15 @@ def main() -> None:
     parser.add_argument("pdfs", nargs="+", type=Path)
     parser.add_argument("--v1-venv", type=Path, default=Path("/var/tmp/pdf2index-v1/venv"))
     parser.add_argument("--work", type=Path, default=Path("/var/tmp/pdf2index-v1"))
+    parser.add_argument("--v1-index", type=Path, help="reuse this v1 output instead of running v1 again")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parent.parent
     install_v1(repo, args.work / "src")
     settings = Settings(cache=False)
-    v1 = run_v1(args.pdfs, args.v1_venv / "bin" / "python", args.work / "src", args.work / "v1_index.txt")
+    if args.v1_index:
+        v1 = read_v1(args.pdfs, args.v1_index)
+    else:
+        v1 = run_v1(args.pdfs, args.v1_venv / "bin" / "python", args.work / "src", args.work / "v1_index.txt")
     v2 = run_v2(args.pdfs, settings)
     fold_into(v1, v2)
     texts = page_texts(args.pdfs, settings.page_offset)
