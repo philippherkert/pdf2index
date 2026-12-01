@@ -16,9 +16,8 @@ from pdf2index.plurals import singular_keys
 
 V1_COMMIT = "5452900"
 V1_FILES = ("__init__.py", "__main__.py", "keywords.py", "pdf.py")
-V1_LINE = re.compile(r"^(?P<term>.+?): (?P<books>\d+\(.*\))$")
-V2_LINE = re.compile(r"^(?P<term>.+?): (?P<books>\d+ \(.*\))$")
-LOCATION = re.compile(r"(?P<book>\d+) ?\((?P<pages>[^)]*)\)")
+LINE = re.compile(r"^(?P<term>.+?): (?P<books>\d+\(.*\))$")
+LOCATION = re.compile(r"(?P<book>\d+)\((?P<pages>[^)]*)\)")
 Pages = set[tuple[int, str]]
 
 
@@ -72,7 +71,7 @@ def fold_into(v1: Run, v2: Run) -> None:
 
 
 def read_v1(pdfs: list[Path], out: Path) -> Run:
-    return Run(*parse(out.read_text(), V1_LINE, {str(n): n for n in range(1, len(pdfs) + 1)}), 0.0)
+    return Run(*parse(out.read_text(), LINE, {str(n): n for n in range(1, len(pdfs) + 1)}), 0.0)
 
 
 def run_v1(pdfs: list[Path], python: Path, source: Path, out: Path) -> Run:
@@ -91,7 +90,7 @@ def run_v2(pdfs: list[Path], settings: Settings) -> Run:
     seconds = time.monotonic() - started
     positions = {source.label: position for position, source in enumerate(sources, start=1)}
     numbers = {str(number): positions[label] for number, label in index.legend.items()}
-    return Run(*parse(index.to_text(), V2_LINE, numbers), seconds)
+    return Run(*parse(index.to_text(), LINE, numbers), seconds)
 
 
 def page_texts(pdfs: list[Path], offset: int) -> dict[tuple[int, str], str]:

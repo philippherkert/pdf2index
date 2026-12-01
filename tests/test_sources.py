@@ -36,7 +36,7 @@ def test_books_come_before_workbooks_ordered_by_number(tmp_path):
     books = [BookSource(path, label) for path, label in zip(paths, labels, strict=True)]
     index = build_index(books, settings=Settings(page_offset=0, max_page_share=1.0, cache=False))
     assert index.legend == {1: "book-2", 2: "book-10", 3: "workbook-1", 4: "workbook-2", 5: "pdf-3"}
-    assert index.to_text() == "Mimikatz: 1 (1), 2 (1), 3 (1), 4 (1), 5 (1)\n"
+    assert index.to_text() == "Mimikatz: 1(1) | 2(1) | 3(1) | 4(1) | 5(1)\n"
 
 
 def test_duplicate_labels_are_refused(tmp_path):

@@ -5,11 +5,11 @@ if TYPE_CHECKING:
 
 
 def render_location(location: "Location", numbers: dict[str, int]) -> str:
-    return f"{numbers[location.book]} ({', '.join(location.pages)})"
+    return f"{numbers[location.book]}({', '.join(location.pages)})"
 
 
 def render_entry(entry: "Entry", numbers: dict[str, int]) -> str:
-    return f"{entry.term}: {', '.join(render_location(location, numbers) for location in entry.locations)}"
+    return f"{entry.term}: {' | '.join(render_location(location, numbers) for location in entry.locations)}"
 
 
 def render_text(index: "Index") -> str:

@@ -1,8 +1,8 @@
 import re
 
-LOCATION = r"\d+ \([^)]*\)"
-LINE = re.compile(rf"^(?P<term>.+?): (?P<books>{LOCATION}(?:, {LOCATION})*)$")
-BOOK = re.compile(r"(?P<book>\d+) \((?P<pages>[^)]*)\)")
+LOCATION = r"\d+\([^)]*\)"
+LINE = re.compile(rf"^(?P<term>.+?): (?P<books>{LOCATION}(?: \| {LOCATION})*)$")
+BOOK = re.compile(r"(?P<book>\d+)\((?P<pages>[^)]*)\)")
 
 
 def parse_index(text: str, legend: dict[int, str]) -> dict[str, dict[str, list[str]]]:

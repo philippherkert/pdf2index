@@ -6,8 +6,8 @@
 Builds a printed-style keyword index from PDF workbooks, like an analog Ctrl+F for open-book exams:
 
 ```
-Kerberoasting: 1 (14, 15), 7 (3)
-LDAP (Lightweight Directory Access Protocol): 2 (4, 7, 9)
+Kerberoasting: 1(14, 15) | 7(3)
+LDAP (Lightweight Directory Access Protocol): 2(4, 7, 9)
 ```
 
 Every term is listed with **every** page it occurs on. Terms are words rare in general English
