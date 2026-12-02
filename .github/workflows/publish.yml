@@ -1,7 +1,8 @@
 name: publish
 
 on:
-  workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 jobs:
   gate:
@@ -11,6 +12,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Tag matches package version
+        run: |
+          version=$(python3 -c "import re;print(re.search(r'\"(.+)\"', open('src/pdf2index/__about__.py').read())[1])")
+          test "v$version" = "$GITHUB_REF_NAME"
       - run: python3 gate.py
 
   build:
