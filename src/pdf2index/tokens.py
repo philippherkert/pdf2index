@@ -18,6 +18,7 @@ TECHNICAL = re.compile(
             r"HK[A-Z_]+\\\S*",
             r"\w+://\S+",
             r"\d{1,5}/(?:tcp|udp|TCP|UDP)",
+            r"(?:tcp|udp|TCP|UDP)/\d{1,5}",
             r"\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?(?::\d+)?",
             r"[0-9a-fA-F]{32,}",
             r"\d{3,6}",

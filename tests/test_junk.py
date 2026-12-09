@@ -145,3 +145,15 @@ def test_time_fragments_get_no_entry_but_addresses_and_sizes_do(tmp_path, index_
     assert not {"12Z", "1297s"} & set(index)
     assert index["10.1.2.30"] == {"book-1": ["2"]}
     assert index["128-bit"] == {"book-1": ["2"]}
+
+
+def test_hyphenated_compound_is_judged_like_a_phrase(tmp_path, index_of):
+    pages = ["Check the Message-ID header first.", "Nothing."]
+    assert index_of([make_pdf(tmp_path / "a.pdf", pages)])["Message-ID"] == {"book-1": ["1"]}
+
+
+def test_protocol_before_port_is_a_technical_token(tmp_path, index_of):
+    pages = ["Port TCP/5985 is open and 445/tcp too.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["TCP/5985"] == {"book-1": ["1"]}
+    assert index["445/tcp"] == {"book-1": ["1"]}

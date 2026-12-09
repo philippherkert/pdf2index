@@ -86,9 +86,13 @@ def word_terms(key: str, surfaces: Counter, rare: bool, settings: Settings, pros
     ]
 
 
+def is_rare_key(key: str, settings: Settings) -> bool:
+    return is_rare_phrase(key, settings) if " " in key else is_rare(key, settings)
+
+
 def rare_keys(keys: set[str], settings: Settings) -> set[str]:
     families = fold_plurals(keys).values()
-    return {key for forms in families if any(is_rare(form, settings) for form in forms) for key in forms}
+    return {key for forms in families if any(is_rare_key(form, settings) for form in forms) for key in forms}
 
 
 def select_words(counts: dict[str, int], settings: Settings, prose: set[str]) -> list[Term]:
