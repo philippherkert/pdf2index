@@ -41,8 +41,9 @@ Page numbers are the PDF's page labels when it has them; otherwise the first two
 are skipped and the third page is page 1. `--page-offset` and `--page-numbers auto|labels|offset` change this.
 
 `--max-zipf` sets how rare a word must be (default 4.0; lower keeps fewer words). `--max-page-share` drops terms
-found on more than that share of all pages (default 0.1), except terms on at most `--share-floor-pages` pages
-(default 10), so small sets keep their terms.
+that are also common English (Zipf >= 3.0) when found on more than that share of all pages (default 0.1),
+except terms on at most `--share-floor-pages` pages (default 10). Rare words, acronyms and technical tokens are
+never dropped for being on many pages.
 
 Phrases are recurring runs of words between stopwords and punctuation. With the optional `nlp` extra and spaCy's
 small English model installed, a phrase may not start on a verb or adverb nor end on a verb, adverb or adjective,
@@ -54,6 +55,15 @@ pipx inject pdf2index https://github.com/explosion/spacy-models/releases/downloa
 ```
 
 Without the model the phrase boundaries are not checked; `--no-tagging` turns the check off.
+
+`--keybert` picks the candidate terms per page with [KeyBERT](https://github.com/MaartenGr/KeyBERT) instead
+(15 keywords and 5 two-word keyphrases per page, plus ALL-CAPS words and abbreviation definitions), then looks
+every one up on every page like the default mode. It needs the `keybert` extra (torch, about 1 GB; on a machine
+without a GPU install torch from `https://download.pytorch.org/whl/cpu` first) and takes about a second per page.
+
+```console
+pipx install "pdf2index[keybert]"
+```
 
 Each PDF's extracted text and term candidates are cached by SHA-256 of the file, so re-running on a known PDF
 skips the reading step. `--no-cache` turns this off.

@@ -79,6 +79,10 @@ def wanted(item: Located, total_pages: int, settings: Settings) -> bool:
         return False
     if item.term.kind == "phrase" and item.page_count < settings.min_phrase_pages:
         return False
+    if item.term.kind == "short" and item.page_count < settings.min_short_pages:
+        return False
+    if not item.term.share_limited:
+        return True
     return item.page_count <= max(settings.share_floor_pages, settings.max_page_share * total_pages)
 
 

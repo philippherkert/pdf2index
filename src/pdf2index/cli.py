@@ -3,8 +3,10 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeElapsedColumn, TimeRemainingColumn
 
+from pdf2index.keybert import MissingExtraError
 from pdf2index.pdf import PdfPasswordError
 from pdf2index.pipeline import build_index
 from pdf2index.progress import ProgressEvent
@@ -12,7 +14,7 @@ from pdf2index.settings import PageNumbers, Settings
 from pdf2index.sources import sources_from_paths
 
 app = typer.Typer(add_completion=False)
-STAGE_NAMES = {"read": "Reading pages", "locate": "Locating terms"}
+STAGE_NAMES = {"read": "Reading pages", "keywords": "KeyBERT keywords", "locate": "Locating terms"}
 
 
 def progress_bars(console: Console) -> Progress:
@@ -53,6 +55,9 @@ def main(
     no_tagging: Annotated[
         bool, typer.Option("--no-tagging", help="Do not use spaCy to check phrase boundaries")
     ] = False,
+    keybert: Annotated[
+        bool, typer.Option("--keybert", help="Pick terms per page with KeyBERT (needs the keybert extra)")
+    ] = False,
 ) -> None:
     settings = Settings(
         max_zipf=max_zipf,
@@ -64,13 +69,14 @@ def main(
         cache=not no_cache,
         tag_phrases=not no_tagging,
         cache_dir=cache_dir,
+        keybert=keybert,
     )
     console = Console(stderr=True)
     try:
         with progress_bars(console) as bars:
             index = build_index(sources_from_paths(filenames, password or None), settings, reporter(bars))
-    except PdfPasswordError as error:
-        console.print(f"[red]{error}[/red]")
+    except (PdfPasswordError, MissingExtraError) as error:
+        console.print(f"[red]{escape(str(error))}[/red]")
         raise typer.Exit(1) from error
     for skipped in index.skipped:
         console.print(f"skipped {skipped.label}: {skipped.reason}")

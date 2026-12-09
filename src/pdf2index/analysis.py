@@ -4,8 +4,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from pdf2index.abbreviations import definitions_in
+from pdf2index.junk import without_footnotes
 from pdf2index.lines import block_shapes, page_shapes, repeated_shapes, shape_id, without_blocks
 from pdf2index.normalize import join_book_breaks, normalize_page
+from pdf2index.numbers import prose_numbers
 from pdf2index.pdf import RawBook
 from pdf2index.stopwords import STOPWORDS
 from pdf2index.tagging import Boundaries, page_boundaries
@@ -51,6 +53,8 @@ class BookAnalysis:
     definitions: dict[str, int]
     page_lines: list[list[str]]
     repeated_lines: list[str]
+    texts: list[str]
+    prose_numbers: dict[str, int]
 
 
 def is_phrase_word(part: str) -> bool:
@@ -118,8 +122,8 @@ def ngrams(run: list[PhraseToken]) -> list[str]:
 
 
 def page_words(chunks: list[Chunk]) -> list[str]:
-    parts = [part for chunk in chunks for part in chunk.parts if WORDLIKE.fullmatch(part)]
-    return parts + [chunk.text for chunk in chunks if is_compound(chunk)]
+    parts = without_footnotes([part for chunk in chunks for part in chunk.word_parts])
+    return [part for part in parts if WORDLIKE.fullmatch(part)] + [chunk.text for chunk in chunks if is_compound(chunk)]
 
 
 def line_ids(page: str) -> list[str]:
@@ -149,4 +153,6 @@ def analyze_book(raw: RawBook, tag_phrases: bool) -> BookAnalysis:
         definitions=dict(definitions),
         page_lines=[line_ids(page) for page in normalized],
         repeated_lines=sorted(shape_id(shape) for shape in repeated),
+        texts=texts,
+        prose_numbers=dict(Counter(number for text in texts for number in prose_numbers(text))),
     )

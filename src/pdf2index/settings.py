@@ -10,6 +10,8 @@ class Settings:
     max_zipf: float = 4.0
     max_phrase_zipf: float = 4.5
     max_page_share: float = 0.1
+    common_zipf: float = 3.0
+    min_short_pages: int = 5
     share_floor_pages: int = 10
     page_numbers: PageNumbers = "auto"
     page_offset: int = 2
@@ -17,3 +19,5 @@ class Settings:
     tag_phrases: bool = True
     cache: bool = True
     cache_dir: Path | None = None
+    keybert: bool = False
+    keybert_threads: int = 2

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from wordfreq import zipf_frequency
 
+from pdf2index.junk import BARE_NUMBER, is_junk_word, is_unbalanced
 from pdf2index.matchers import AnyOf, Exact, Matcher, Phrase, Technical, Word
 from pdf2index.plurals import fold_plurals
 from pdf2index.settings import Settings
@@ -20,6 +21,7 @@ class Term:
     matcher: Matcher
     kind: str
     key: str
+    share_limited: bool = True
 
 
 def zipf(text: str) -> float:
@@ -53,14 +55,31 @@ def best_surface(surfaces: Counter) -> str:
     return max(surfaces, key=lambda surface: (surfaces[surface], surface.islower(), surface))
 
 
-def word_terms(key: str, surfaces: Counter, rare: bool) -> list[Term]:
-    acronyms = [surface for surface in surfaces if ACRONYM.fullmatch(surface)]
-    if key in STOPWORDS or is_junk_token(key):
+def is_common(key: str, settings: Settings) -> bool:
+    return zipf(key) >= settings.common_zipf
+
+
+def is_short(key: str) -> bool:
+    return len(key) == 2 and key[0].isalpha()
+
+
+def rare_word_terms(key: str, display: str, settings: Settings) -> list[Term]:
+    limited = ACRONYM.fullmatch(display) is None and is_common(key, settings)
+    if len(key) >= 3 or display.isupper():
+        return [Term(display, word_matcher(key), "word", key, limited)]
+    if is_short(key):
+        return [Term(display, Word(key), "short", key, limited)]
+    return []
+
+
+def word_terms(key: str, surfaces: Counter, rare: bool, settings: Settings) -> list[Term]:
+    if key in STOPWORDS or is_junk_token(key) or is_junk_word(key):
         return []
-    if rare and (len(key) >= 3 or acronyms):
-        return [Term(best_surface(surfaces), word_matcher(key), "word", key)]
+    acronyms = [surface for surface in surfaces if ACRONYM.fullmatch(surface)]
+    if rare and (acronyms or len(key) >= 2):
+        return rare_word_terms(key, acronyms[0] if acronyms and len(key) < 3 else best_surface(surfaces), settings)
     return [
-        Term(acronym, Exact(acronym), "acronym", acronym)
+        Term(acronym, Exact(acronym), "acronym", acronym, False)
         for acronym in acronyms
         if len(acronym) <= MAX_COMMON_ACRONYM_LENGTH
     ]
@@ -74,7 +93,7 @@ def rare_keys(keys: set[str], settings: Settings) -> set[str]:
 def select_words(counts: dict[str, int], settings: Settings) -> list[Term]:
     groups = group_by_key(counts)
     rare = rare_keys(set(groups), settings)
-    return [term for key, surfaces in groups.items() for term in word_terms(key, surfaces, key in rare)]
+    return [term for key, surfaces in groups.items() for term in word_terms(key, surfaces, key in rare, settings)]
 
 
 def closed_phrases(counts: dict[str, int]) -> set[str]:
@@ -105,17 +124,42 @@ def select_phrases(counts: dict[str, int], settings: Settings, long_forms: set[s
     totals = {lemma: sum(groups[key].total() for key in keys) for lemma, keys in lemmas.items()}
     frequent = {lemma: total for lemma, total in totals.items() if total >= settings.min_phrase_pages}
     return [
-        Term(best_surface(groups[lemma]), phrase_matcher(lemmas[lemma]), "phrase", lemma)
+        Term(best_surface(groups[lemma]), phrase_matcher(lemmas[lemma]), "phrase", lemma, is_common(lemma, settings))
         for lemma in closed_phrases(frequent)
         if lemma not in long_forms and is_phrase_term(lemmas[lemma], best_surface(groups[lemma]), settings)
     ]
 
 
-def select_technical(counts: dict[str, int]) -> list[Term]:
+def is_technical_term(text: str, numbers: set[str]) -> bool:
+    if "://" in text or is_junk_token(text) or is_unbalanced(text):
+        return False
+    return BARE_NUMBER.fullmatch(text) is None or text in numbers
+
+
+def case_key(text: str) -> str:
+    return text if text.startswith("-") else text.lower()
+
+
+def technical_matcher(surfaces: Counter) -> Matcher:
+    matchers = tuple(Technical(text) for text in sorted(surfaces))
+    return matchers[0] if len(matchers) == 1 else AnyOf(matchers)
+
+
+def select_technical(counts: dict[str, int], numbers: set[str]) -> list[Term]:
+    groups: dict[str, Counter] = defaultdict(Counter)
+    for text, count in counts.items():
+        if is_technical_term(text, numbers):
+            groups[case_key(text)][text] += count
     return [
-        Term(text, Technical(text), "technical", text)
-        for text in counts
-        if "://" not in text and not is_junk_token(text)
+        Term(best_surface(surfaces), technical_matcher(surfaces), "technical", key, False)
+        for key, surfaces in groups.items()
+    ]
+
+
+def select_numbers(phrases: dict[str, int]) -> list[Term]:
+    return [
+        Term(best_surface(surfaces), Phrase(tuple(key.split())), "number", key, False)
+        for key, surfaces in group_by_key(phrases).items()
     ]
 
 
@@ -145,12 +189,28 @@ def select_definitions(counts: dict[str, int], settings: Settings) -> list[Term]
     ]
 
 
-def select_terms(words, phrases, technical, definitions, settings: Settings) -> list[Term]:
-    defined = select_definitions(definitions, settings)
+@dataclass(frozen=True)
+class Candidates:
+    words: dict[str, int]
+    phrases: dict[str, int]
+    technical: dict[str, int]
+    definitions: dict[str, int]
+    numbers: dict[str, int]
+    prose_numbers: set[str]
+
+
+def wanted_numbers(candidates: Candidates) -> set[str]:
+    in_phrases = {part for phrase in candidates.numbers for part in phrase.split() if BARE_NUMBER.fullmatch(part)}
+    return candidates.prose_numbers | in_phrases
+
+
+def select_terms(candidates: Candidates, settings: Settings) -> list[Term]:
+    defined = select_definitions(candidates.definitions, settings)
     long_forms = {term.key for term in defined if term.kind == "long form"}
     return (
-        select_words(words, settings)
-        + select_phrases(phrases, settings, long_forms)
-        + select_technical(technical)
+        select_words(candidates.words, settings)
+        + select_phrases(candidates.phrases, settings, long_forms)
+        + select_technical(candidates.technical, wanted_numbers(candidates))
+        + select_numbers(candidates.numbers)
         + defined
     )

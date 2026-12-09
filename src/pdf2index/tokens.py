@@ -1,6 +1,8 @@
 import re
 from dataclasses import dataclass
 
+from pdf2index.junk import without_footnotes
+
 BREAK = "|"
 WHITESPACE_RUN = re.compile(r"\S+")
 PART = re.compile(r"\w+")
@@ -26,6 +28,7 @@ TECHNICAL = re.compile(
     )
 )
 PERCENT_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
+NESTED_ESCAPE = re.compile(r"%(?:25)*[0-9A-Fa-f]{2}")
 PATH_START = re.compile(r"(?:~|\.{1,2})?/|[A-Za-z]:\\|\\\\")
 MAX_TOKEN_LENGTH = 40
 MAX_ENCODED_LENGTH = 12
@@ -57,6 +60,10 @@ class Chunk:
     def parts(self) -> list[str]:
         return PART.findall(self.text)
 
+    @property
+    def word_parts(self) -> list[str]:
+        return PART.findall(NESTED_ESCAPE.sub(" ", self.text)) if self.technical else self.parts
+
 
 def to_chunk(raw: str, offset: int = 0) -> Chunk:
     text = raw.lstrip(LEADING).rstrip(TRAILING)
@@ -73,11 +80,15 @@ def chunks_of(text: str) -> list[Chunk]:
 
 
 def page_parts(chunks: list[Chunk]) -> list[str]:
+    return without_footnotes(raw_page_parts(chunks))
+
+
+def raw_page_parts(chunks: list[Chunk]) -> list[str]:
     parts: list[str] = []
     for chunk in chunks:
         if chunk.broken_before:
             parts.append(BREAK)
-        parts.extend(chunk.parts)
+        parts.extend(chunk.word_parts)
         if chunk.broken_after:
             parts.append(BREAK)
     return parts

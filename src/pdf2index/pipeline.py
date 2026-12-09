@@ -1,19 +1,23 @@
 from collections import Counter
 from collections.abc import Sequence
+from pathlib import Path
 
 from pdf2index.analysis import BookAnalysis, analyze_book
 from pdf2index.cache import cache_file, load_analysis, sha256_of, store_analysis
 from pdf2index.duplicates import Keys, boilerplate_pages, combined_copies, line_sets, page_keys
 from pdf2index.entries import Located, build_entries
 from pdf2index.index import Index, Skipped
+from pdf2index.keybert import all_keywords
+from pdf2index.keybert_terms import caps_in, keybert_terms
 from pdf2index.matchers import PageLookup
 from pdf2index.numbering import page_numbers
+from pdf2index.numbers import number_phrases
 from pdf2index.pdf import count_pages, read_book
 from pdf2index.progress import ProgressCallback, Tracker
 from pdf2index.settings import Settings
 from pdf2index.sources import BookSource, label_order
 from pdf2index.tagging import tagging_enabled
-from pdf2index.terms import Term, select_terms
+from pdf2index.terms import Candidates, Term, select_terms
 
 LOCATE_BATCH = 500
 
@@ -59,9 +63,29 @@ def summed(analyses: list[BookAnalysis], field: str) -> dict[str, int]:
     return dict(total)
 
 
+def candidates_of(analyses: list[BookAnalysis], settings: Settings) -> Candidates:
+    pages = [parts for analysis in analyses for parts in analysis.pages[settings.page_offset :]]
+    return Candidates(
+        words=summed(analyses, "words"),
+        phrases=summed(analyses, "phrases"),
+        technical=summed(analyses, "technical"),
+        definitions=summed(analyses, "definitions"),
+        numbers=number_phrases(pages),
+        prose_numbers=set(summed(analyses, "prose_numbers")),
+    )
+
+
 def collect_terms(analyses: list[BookAnalysis], settings: Settings) -> list[Term]:
-    fields = ("words", "phrases", "technical", "definitions")
-    return select_terms(*(summed(analyses, field) for field in fields), settings)
+    return select_terms(candidates_of(analyses, settings), settings)
+
+
+def hybrid_terms(
+    paths: list[Path], analyses: list[BookAnalysis], pages: list[list[int]], settings: Settings, tracker: Tracker
+) -> list[Term]:
+    found = all_keywords(paths, [analysis.texts for analysis in analyses], pages, settings, tracker)
+    keywords = [keyword for book in found for page in book.values() for keyword in page]
+    caps = caps_in([analysis.texts[page] for analysis, book in zip(analyses, pages, strict=True) for page in book])
+    return keybert_terms(keywords, caps, candidates_of(analyses, settings), settings)
 
 
 def locate(terms: list[Term], lookups: list[PageLookup], tracker: Tracker) -> list[Located]:
@@ -102,11 +126,13 @@ def build_index(
     boilerplate = boilerplate_pages(line_sets(every_analysis, settings.page_offset), active)
     analyses = [every_analysis[book] for book in active]
     numbers = [page_numbers(analysis, settings) for analysis in analyses]
-    lookups = [
-        PageLookup(analysis, indexed_pages(book_numbers, boilerplate[book]))
-        for analysis, book_numbers, book in zip(analyses, numbers, active, strict=True)
-    ]
-    located = locate(collect_terms(analyses, settings), lookups, tracker)
+    pages = [indexed_pages(book_numbers, boilerplate[book]) for book_numbers, book in zip(numbers, active, strict=True)]
+    lookups = [PageLookup(analysis, book_pages) for analysis, book_pages in zip(analyses, pages, strict=True)]
+    if settings.keybert:
+        terms = hybrid_terms([books[book].path for book in active], analyses, pages, settings, tracker)
+    else:
+        terms = collect_terms(analyses, settings)
+    located = locate(terms, lookups, tracker)
     labels = [books[book].label for book in active]
     ordered = sorted(labels, key=lambda label: label_order(label, labels.index(label)))
     return Index(tuple(ordered), build_entries(located, labels, numbers, settings), tuple(skipped))

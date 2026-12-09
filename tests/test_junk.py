@@ -1,0 +1,110 @@
+from pdf2index import Settings
+from tests.pdfs import filler, make_pdf
+
+TOPICS = ["apples", "rivers", "towers", "lanterns", "meadows", "harbors", "violins"]
+
+
+def varied(template: str, count: int) -> list[str]:
+    return [template.format(topic=topic) for topic in TOPICS[:count]]
+
+
+def test_rare_two_letter_word_on_several_pages_gets_an_entry(tmp_path, index_of):
+    pages = [*varied("Pipe the {topic} through zq.", 5), "Use qz once.", "And qz twice."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["zq"] == {"book-1": ["1", "2", "3", "4", "5"]}
+    assert "qz" not in index
+
+
+def test_two_character_hex_byte_gets_no_entry(tmp_path, index_of):
+    pages = [f"The byte 2f follows on line {i}." for i in range(6)]
+    assert "2f" not in index_of([make_pdf(tmp_path / "a.pdf", pages)])
+
+
+def test_rare_word_on_many_pages_survives_the_share_limit(tmp_path, index_of):
+    pages = varied("Zorblatt counts {topic}.", 6) + filler(4)
+    settings = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, cache=False)
+    assert index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)["Zorblatt"]["book-1"] == [
+        str(n) for n in range(1, 7)
+    ]
+
+
+def test_acronym_on_many_pages_survives_the_share_limit(tmp_path, index_of):
+    pages = varied("The DNS lookup of {topic}.", 6) + filler(4)
+    settings = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, cache=False)
+    assert "DNS" in index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)
+
+
+def test_unbalanced_shell_fragments_get_no_entry(tmp_path, index_of):
+    pages = ["Run awk '{print $4,$7}'| sort on $infile now.", "Then awk '{$1=strftime(\"%F\", $1)}' again."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not [term for term in index if term.count("'") % 2 or term.count('"') % 2 or "|" in term]
+    assert not [term for term in index if term.count("(") != term.count(")")]
+    assert not [term for term in index if term.count("{") != term.count("}")]
+    assert index["$infile"] == {"book-1": ["1"]}
+
+
+def test_pieces_of_a_guid_get_no_entry_but_the_guid_does(tmp_path, index_of):
+    guid = "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+    pages = [f"Session {guid} started.", "Key 7C9E6679-7425-40DE-944B-E07FC1F90AE7 stored."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    pieces = {"3f2504e0", "4f89", "11d3", "9a0c", "0305e82c3301", "7425", "40de", "944b", "e07fc1f90ae7"}
+    assert not pieces & {term.lower() for term in index}
+    assert index[guid] == {"book-1": ["1"]}
+
+
+def test_percent_encoded_path_yields_its_words_not_escape_fragments(tmp_path, index_of):
+    pages = ["Request /view?f=%252Fhome%252Fzorblatt%252Fnotes now.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not [term for term in index if term.lower().startswith(("252", "2f"))]
+    assert index["zorblatt"] == {"book-1": ["1"]}
+
+
+def test_footnote_digit_glued_to_a_word_is_dropped(tmp_path, index_of):
+    pages = ["The Zorblatt2 method. Zorblatt is fast.", "Read the tutorial3 first.", "Hash with sha1 and python3."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not {"zorblatt2", "tutorial3"} & {term.lower() for term in index}
+    assert index["Zorblatt"] == {"book-1": ["1"]}
+    assert index["sha1"] == {"book-1": ["3"]}
+    assert index["python3"] == {"book-1": ["3"]}
+
+
+def test_case_variants_of_a_technical_token_merge_into_the_frequent_spelling(tmp_path, index_of):
+    pages = [
+        "Open %5cZorb%5cfile.exe here.",
+        "Open %5cZorb%5cfile.exe again.",
+        "Open %5czorb%5cfile.exe there.",
+    ]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["%5cZorb%5cfile.exe"] == {"book-1": ["1", "2", "3"]}
+    assert "%5czorb%5cfile.exe" not in index
+
+
+def test_flags_differing_in_case_stay_apart(tmp_path, index_of):
+    pages = ["Run zorb -v for verbose.", "Run zorb -V for the version."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["-v"] == {"book-1": ["1"]}
+    assert index["-V"] == {"book-1": ["2"]}
+
+
+def test_number_with_a_context_word_is_indexed_alone_and_as_a_phrase(tmp_path, index_of):
+    pages = ["Open port 8100 now.", "2 8100 17 33", "Look for event ID 4624 here.", "4624 0 12 7"]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["8100"] == {"book-1": ["1", "2"]}
+    assert index["port 8100"] == {"book-1": ["1"]}
+    assert index["4624"] == {"book-1": ["3", "4"]}
+    assert index["event ID 4624"] == {"book-1": ["3"]}
+
+
+def test_number_in_a_sentence_is_kept_and_number_in_data_lines_is_not(tmp_path, index_of):
+    pages = ["Look for 4671 in the security log of the host.", "1320 126654 0x1f 44 2210\n9 8812 77 3 51900 22"]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["4671"] == {"book-1": ["1"]}
+    assert not {"1320", "126654", "8812", "51900"} & set(index)
+
+
+def test_time_fragments_get_no_entry_but_addresses_and_sizes_do(tmp_path, index_of):
+    pages = ["At 12Z and after 1297s it ended.", "Use 10.1.2.30 and 128-bit keys."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not {"12Z", "1297s"} & set(index)
+    assert index["10.1.2.30"] == {"book-1": ["2"]}
+    assert index["128-bit"] == {"book-1": ["2"]}

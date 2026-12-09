@@ -33,6 +33,9 @@ dependencies = [
 nlp = [
   "spacy>=3.8",
 ]
+keybert = [
+  "keybert>=0.9",
+]
 dev = [
   "pytest>=8",
   "ruff>=0.6",

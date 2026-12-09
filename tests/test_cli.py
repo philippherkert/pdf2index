@@ -1,5 +1,8 @@
+import importlib.util
 import subprocess
 import sys
+
+import pytest
 
 from tests.parse import parse_index
 from tests.pdfs import make_pdf
@@ -38,3 +41,12 @@ def test_cli_names_a_skipped_combined_copy(tmp_path):
     result = run_cli(*paths, combined, "--out", tmp_path / "i.txt", "--page-offset", "0", "--no-cache")
     assert result.returncode == 0, result.stderr
     assert "skipped pdf-4: combined copy" in " ".join(result.stderr.split())
+
+
+@pytest.mark.skipif(importlib.util.find_spec("keybert") is not None, reason="keybert extra is installed")
+def test_cli_keybert_mode_without_the_extra_says_how_to_install_it(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", ["Zorblatt here."])
+    result = run_cli(path, "--out", tmp_path / "i.txt", "--page-offset", "0", "--keybert", "--no-cache")
+    assert result.returncode != 0
+    assert "pdf2index[keybert]" in result.stderr
+    assert "Traceback" not in result.stderr

@@ -93,13 +93,13 @@ def test_technical_tokens_are_kept_on_exact_pages(tmp_path, index_of):
     assert index["sAMAccountName"] == {"book-1": ["4"]}
 
 
-def test_term_on_too_many_pages_is_dropped(tmp_path, index_of):
-    pages = [f"Mimikatz page {i}." for i in range(4)] + filler(6)
+def test_moderately_common_word_on_too_many_pages_is_dropped(tmp_path, index_of):
+    pages = [f"The proxy page {i}." for i in range(4)] + filler(6)
     path = make_pdf(tmp_path / "a.pdf", pages)
     strict = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, cache=False)
     loose = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, cache=False)
-    assert "Mimikatz" not in index_of([path], settings=strict)
-    assert "Mimikatz" in index_of([path], settings=loose)
+    assert "proxy" not in index_of([path], settings=strict)
+    assert "proxy" in index_of([path], settings=loose)
 
 
 def test_term_on_few_pages_survives_the_share_limit_in_a_small_corpus(tmp_path, index_of):
