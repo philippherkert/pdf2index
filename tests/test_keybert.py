@@ -58,10 +58,12 @@ def test_common_word_picked_by_keybert_is_kept_unlike_the_standard_pipeline(tmp_
 def test_each_page_is_given_to_keybert_once_without_watermarks(tmp_path, fake):
     extractor = fake({})
     topics = ["apples", "rivers", "towers", "lanterns", "meadows"]
-    pages = [f"{WATERMARK}\nThe page about {topic} and more." for topic in topics]
+    pages = [
+        f"{WATERMARK}\n73519264\nThe page about {topic} and more.\n{number}" for number, topic in enumerate(topics)
+    ]
     build_index(sources([make_pdf(tmp_path / "a.pdf", pages)]), settings=hybrid(tmp_path))
     assert len(extractor.seen) == len(pages)
-    assert not [text for text in extractor.seen if "Frobisher" in text]
+    assert not [text for text in extractor.seen if "Frobisher" in text or "73519264" in text]
     assert [topic for topic in topics if any(topic in text for text in extractor.seen)] == topics
 
 
@@ -83,8 +85,8 @@ def test_keywords_are_cached_per_pdf(tmp_path, fake):
 
 
 def test_junk_keywords_get_no_entry(tmp_path, fake):
-    fake({"alpha": ["45ad", "1297s", "the", "1320"]})
-    pages = ["1320 4 17 2\nThe alpha page 45ad and 1297s and the end."]
+    fake({"alpha": ["45ad", "1297s", "the", "1320", "123456789"]})
+    pages = ["1320 4 17 2\nThe alpha page 45ad and 1297s and the end of 123456789."]
     assert index_text([make_pdf(tmp_path / "a.pdf", pages)], hybrid(tmp_path)) == {}
 
 
@@ -119,3 +121,11 @@ def test_real_keybert_picks_a_salient_word(tmp_path):
     pages = ["Zorblatt engines compress zorblatt archives; every zorblatt archive needs a zorblatt engine."]
     index = index_text([make_pdf(tmp_path / "a.pdf", pages)], hybrid(tmp_path))
     assert "zorblatt" in {term.lower() for term in index}
+
+
+def test_bigram_across_a_technical_token_gets_no_entry(tmp_path, fake):
+    fake({"alpha": ["zorbex com", "packet capture"]})
+    pages = ["The alpha page: visit zorbex.com for a packet capture.", "Another packet capture."]
+    index = index_text([make_pdf(tmp_path / "a.pdf", pages)], hybrid(tmp_path))
+    assert "zorbex com" not in index
+    assert index["packet capture"] == {"book-1": ["1", "2"]}

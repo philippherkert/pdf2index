@@ -4,6 +4,7 @@ from collections import Counter
 
 DIGITS = re.compile(r"\d+")
 SPACE = re.compile(r"\s+")
+ID_NUMBER = re.compile(r"\d{7,}")
 REPEATED_SHARE = 0.5
 BLOCK_SHARE = 0.08
 MIN_REPEATED_PAGES = 5
@@ -11,7 +12,10 @@ MIN_BLOCK_LINES = 3
 
 
 def line_shape(line: str) -> str:
-    return SPACE.sub(" ", DIGITS.sub("", line)).strip()
+    shape = SPACE.sub(" ", DIGITS.sub("", line)).strip()
+    if shape or ID_NUMBER.fullmatch(line.strip()) is None:
+        return shape
+    return line.strip()
 
 
 def shape_id(shape: str) -> str:

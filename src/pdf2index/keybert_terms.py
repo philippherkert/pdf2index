@@ -28,8 +28,8 @@ CAPS = re.compile(r"\b[A-Z]{2,}\b")
 def is_junk_key(key: str, numbers: set[str]) -> bool:
     if not key or key in STOPWORDS or is_junk_token(key):
         return True
-    if BARE_NUMBER.fullmatch(key):
-        return key not in numbers
+    if key.isdigit():
+        return BARE_NUMBER.fullmatch(key) is None or key not in numbers
     return any(is_junk_word(part) for part in key.split())
 
 
@@ -72,7 +72,8 @@ def keybert_terms(keywords: list[str], caps: set[str], candidates: Candidates, s
     surfaces = group_by_key(candidates.words) | group_by_key(candidates.phrases)
     numbers = wanted_numbers(candidates)
     unigrams = unigram_terms({key for key in keys if " " not in key}, surfaces, numbers, settings)
-    bigrams = bigram_terms({key for key in keys if " " in key}, surfaces, numbers, settings)
+    phrase_keys = set(group_by_key(candidates.phrases))
+    bigrams = bigram_terms({key for key in keys if key in phrase_keys}, surfaces, numbers, settings)
     caps_found = caps_terms(caps, {term.key for term in unigrams}, numbers, settings)
     return unigrams + bigrams + caps_found + select_definitions(candidates.definitions, settings)
 
