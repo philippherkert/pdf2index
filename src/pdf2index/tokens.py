@@ -79,16 +79,16 @@ def chunks_of(text: str) -> list[Chunk]:
     return [to_chunk(match[0], match.start()) for match in WHITESPACE_RUN.finditer(text)]
 
 
-def page_parts(chunks: list[Chunk]) -> list[str]:
-    return without_footnotes(raw_page_parts(chunks))
+def chunk_parts(chunk: Chunk, notes: set[str]) -> list[str]:
+    return chunk.word_parts if chunk.technical else without_footnotes(chunk.word_parts, notes)
 
 
-def raw_page_parts(chunks: list[Chunk]) -> list[str]:
+def page_parts(chunks: list[Chunk], notes: set[str]) -> list[str]:
     parts: list[str] = []
     for chunk in chunks:
         if chunk.broken_before:
             parts.append(BREAK)
-        parts.extend(chunk.word_parts)
+        parts.extend(chunk_parts(chunk, notes))
         if chunk.broken_after:
             parts.append(BREAK)
     return parts

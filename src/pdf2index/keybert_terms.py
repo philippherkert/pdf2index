@@ -42,7 +42,7 @@ def unigram_terms(keys: set[str], surfaces: dict[str, Counter], numbers: set[str
         term
         for key in sorted(keys)
         if not is_junk_key(key, numbers)
-        for term in rare_word_terms(key, display_of(key, surfaces), settings)
+        for term in rare_word_terms(key, display_of(key, surfaces), settings, numbers)
     ]
 
 
@@ -54,16 +54,16 @@ def bigram_terms(keys: set[str], surfaces: dict[str, Counter], numbers: set[str]
     ]
 
 
-def caps_terms(caps: set[str], taken: set[str], settings: Settings) -> list[Term]:
+def caps_terms(caps: set[str], taken: set[str], prose: set[str], settings: Settings) -> list[Term]:
     terms = []
     for acronym in sorted(caps):
         key = acronym.lower()
         if key in taken or key in STOPWORDS:
             continue
         if is_rare(key, settings):
-            terms.extend(rare_word_terms(key, acronym, settings))
+            terms.extend(rare_word_terms(key, acronym, settings, prose))
         elif len(acronym) <= MAX_COMMON_ACRONYM_LENGTH:
-            terms.append(Term(acronym, Exact(acronym), "acronym", acronym, False))
+            terms.append(Term(acronym, Exact(acronym), "acronym", acronym))
     return terms
 
 
@@ -73,7 +73,7 @@ def keybert_terms(keywords: list[str], caps: set[str], candidates: Candidates, s
     numbers = wanted_numbers(candidates)
     unigrams = unigram_terms({key for key in keys if " " not in key}, surfaces, numbers, settings)
     bigrams = bigram_terms({key for key in keys if " " in key}, surfaces, numbers, settings)
-    caps_found = caps_terms(caps, {term.key for term in unigrams}, settings)
+    caps_found = caps_terms(caps, {term.key for term in unigrams}, numbers, settings)
     return unigrams + bigrams + caps_found + select_definitions(candidates.definitions, settings)
 
 

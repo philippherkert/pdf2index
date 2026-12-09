@@ -11,7 +11,6 @@ from pdf2index.keybert import all_keywords
 from pdf2index.keybert_terms import caps_in, keybert_terms
 from pdf2index.matchers import PageLookup
 from pdf2index.numbering import page_numbers
-from pdf2index.numbers import number_phrases
 from pdf2index.pdf import count_pages, read_book
 from pdf2index.progress import ProgressCallback, Tracker
 from pdf2index.settings import Settings
@@ -64,14 +63,13 @@ def summed(analyses: list[BookAnalysis], field: str) -> dict[str, int]:
 
 
 def candidates_of(analyses: list[BookAnalysis], settings: Settings) -> Candidates:
-    pages = [parts for analysis in analyses for parts in analysis.pages[settings.page_offset :]]
     return Candidates(
         words=summed(analyses, "words"),
         phrases=summed(analyses, "phrases"),
         technical=summed(analyses, "technical"),
         definitions=summed(analyses, "definitions"),
-        numbers=number_phrases(pages),
-        prose_numbers=set(summed(analyses, "prose_numbers")),
+        numbers=summed(analyses, "number_phrases"),
+        prose_tokens=set(summed(analyses, "prose_tokens")),
     )
 
 

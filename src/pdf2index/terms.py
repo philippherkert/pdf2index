@@ -63,23 +63,24 @@ def is_short(key: str) -> bool:
     return len(key) == 2 and key[0].isalpha()
 
 
-def rare_word_terms(key: str, display: str, settings: Settings) -> list[Term]:
+def rare_word_terms(key: str, display: str, settings: Settings, prose: set[str]) -> list[Term]:
     limited = ACRONYM.fullmatch(display) is None and is_common(key, settings)
-    if len(key) >= 3 or display.isupper():
+    if len(key) >= 3 or (ACRONYM.fullmatch(display) and key in prose):
         return [Term(display, word_matcher(key), "word", key, limited)]
-    if is_short(key):
+    if is_short(key) and key in prose:
         return [Term(display, Word(key), "short", key, limited)]
     return []
 
 
-def word_terms(key: str, surfaces: Counter, rare: bool, settings: Settings) -> list[Term]:
+def word_terms(key: str, surfaces: Counter, rare: bool, settings: Settings, prose: set[str]) -> list[Term]:
     if key in STOPWORDS or is_junk_token(key) or is_junk_word(key):
         return []
     acronyms = [surface for surface in surfaces if ACRONYM.fullmatch(surface)]
     if rare and (acronyms or len(key) >= 2):
-        return rare_word_terms(key, acronyms[0] if acronyms and len(key) < 3 else best_surface(surfaces), settings)
+        display = acronyms[0] if acronyms and len(key) < 3 else best_surface(surfaces)
+        return rare_word_terms(key, display, settings, prose)
     return [
-        Term(acronym, Exact(acronym), "acronym", acronym, False)
+        Term(acronym, Exact(acronym), "acronym", acronym)
         for acronym in acronyms
         if len(acronym) <= MAX_COMMON_ACRONYM_LENGTH
     ]
@@ -90,10 +91,12 @@ def rare_keys(keys: set[str], settings: Settings) -> set[str]:
     return {key for forms in families if any(is_rare(form, settings) for form in forms) for key in forms}
 
 
-def select_words(counts: dict[str, int], settings: Settings) -> list[Term]:
+def select_words(counts: dict[str, int], settings: Settings, prose: set[str]) -> list[Term]:
     groups = group_by_key(counts)
     rare = rare_keys(set(groups), settings)
-    return [term for key, surfaces in groups.items() for term in word_terms(key, surfaces, key in rare, settings)]
+    return [
+        term for key, surfaces in groups.items() for term in word_terms(key, surfaces, key in rare, settings, prose)
+    ]
 
 
 def closed_phrases(counts: dict[str, int]) -> set[str]:
@@ -196,19 +199,19 @@ class Candidates:
     technical: dict[str, int]
     definitions: dict[str, int]
     numbers: dict[str, int]
-    prose_numbers: set[str]
+    prose_tokens: set[str]
 
 
 def wanted_numbers(candidates: Candidates) -> set[str]:
     in_phrases = {part for phrase in candidates.numbers for part in phrase.split() if BARE_NUMBER.fullmatch(part)}
-    return candidates.prose_numbers | in_phrases
+    return candidates.prose_tokens | in_phrases
 
 
 def select_terms(candidates: Candidates, settings: Settings) -> list[Term]:
     defined = select_definitions(candidates.definitions, settings)
     long_forms = {term.key for term in defined if term.kind == "long form"}
     return (
-        select_words(candidates.words, settings)
+        select_words(candidates.words, settings, candidates.prose_tokens)
         + select_phrases(candidates.phrases, settings, long_forms)
         + select_technical(candidates.technical, wanted_numbers(candidates))
         + select_numbers(candidates.numbers)

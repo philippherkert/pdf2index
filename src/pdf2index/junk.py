@@ -8,7 +8,7 @@ BARE_NUMBER = re.compile(r"\d{3,6}")
 FOOTNOTED = re.compile(r"([^\W\d_]{3,})(\d)")
 PAIRS = ("()", "[]", "{}")
 QUOTES = "'\"`"
-MIN_BASE_ZIPF = 3.0
+FOOTNOTE_ITEM = re.compile(r"(?:^|\s)(\d)\.\s+\S*[./]\S")
 
 
 def is_hex_fragment(key: str) -> bool:
@@ -29,16 +29,18 @@ def is_unbalanced(text: str) -> bool:
     return any(text.count(opening) != text.count(closing) for opening, closing in PAIRS)
 
 
-def footnote_base(part: str, page_words: set[str]) -> str | None:
+def footnote_numbers(text: str) -> set[str]:
+    return set(FOOTNOTE_ITEM.findall(text))
+
+
+def footnote_base(part: str, notes: set[str]) -> str | None:
     match = FOOTNOTED.fullmatch(part)
-    if match is None or zipf_frequency(part, "en") > 0:
+    if match is None or match[2] not in notes or zipf_frequency(part, "en") > 0:
         return None
-    base = match[1]
-    if base.lower() in page_words or zipf_frequency(base, "en") >= MIN_BASE_ZIPF:
-        return base
-    return None
+    return match[1]
 
 
-def without_footnotes(parts: list[str]) -> list[str]:
-    page_words = {part.lower() for part in parts}
-    return [footnote_base(part, page_words) or part for part in parts]
+def without_footnotes(parts: list[str], notes: set[str]) -> list[str]:
+    if not notes:
+        return parts
+    return [footnote_base(part, notes) or part for part in parts]

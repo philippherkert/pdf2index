@@ -4,14 +4,14 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from pdf2index.abbreviations import definitions_in
-from pdf2index.junk import without_footnotes
+from pdf2index.junk import footnote_numbers
 from pdf2index.lines import block_shapes, page_shapes, repeated_shapes, shape_id, without_blocks
 from pdf2index.normalize import join_book_breaks, normalize_page
-from pdf2index.numbers import prose_numbers
+from pdf2index.numbers import number_phrases, prose_tokens
 from pdf2index.pdf import RawBook
 from pdf2index.stopwords import STOPWORDS
 from pdf2index.tagging import Boundaries, page_boundaries
-from pdf2index.tokens import PART, Chunk, chunks_of, page_parts
+from pdf2index.tokens import PART, Chunk, chunk_parts, chunks_of, page_parts
 
 MAX_PHRASE_WORDS = 4
 POINTING_WORDS = frozenset(
@@ -54,7 +54,8 @@ class BookAnalysis:
     page_lines: list[list[str]]
     repeated_lines: list[str]
     texts: list[str]
-    prose_numbers: dict[str, int]
+    prose_tokens: dict[str, int]
+    number_phrases: dict[str, int]
 
 
 def is_phrase_word(part: str) -> bool:
@@ -121,8 +122,8 @@ def ngrams(run: list[PhraseToken]) -> list[str]:
     return [" ".join(token.text for token in gram) for gram in grams if is_ngram(gram)]
 
 
-def page_words(chunks: list[Chunk]) -> list[str]:
-    parts = without_footnotes([part for chunk in chunks for part in chunk.word_parts])
+def page_words(chunks: list[Chunk], notes: set[str]) -> list[str]:
+    parts = [part for chunk in chunks for part in chunk_parts(chunk, notes)]
     return [part for part in parts if WORDLIKE.fullmatch(part)] + [chunk.text for chunk in chunks if is_compound(chunk)]
 
 
@@ -139,13 +140,13 @@ def analyze_book(raw: RawBook, tag_phrases: bool) -> BookAnalysis:
     words, phrases, technical, definitions = Counter(), Counter(), Counter(), Counter()
     boundaries: Iterator[Boundaries] = page_boundaries(texts, tag_phrases)
     for text, chunks, page_bounds in zip(texts, paged_chunks, boundaries, strict=True):
-        words.update(page_words(chunks))
+        words.update(page_words(chunks, footnote_numbers(text)))
         phrases.update(gram for run in runs_of(phrase_tokens(chunks, page_bounds)) for gram in ngrams(run))
         technical.update(chunk.text for chunk in chunks if chunk.technical)
         definitions.update("\t".join(definition) for definition in definitions_in(text))
     return BookAnalysis(
         labels=raw.labels,
-        pages=[page_parts(chunks) for chunks in paged_chunks],
+        pages=[page_parts(chunks, footnote_numbers(text)) for text, chunks in zip(texts, paged_chunks, strict=True)],
         technical_pages=[sorted({chunk.text for chunk in chunks if chunk.technical}) for chunks in paged_chunks],
         words=dict(words),
         phrases=dict(phrases),
@@ -154,5 +155,6 @@ def analyze_book(raw: RawBook, tag_phrases: bool) -> BookAnalysis:
         page_lines=[line_ids(page) for page in normalized],
         repeated_lines=sorted(shape_id(shape) for shape in repeated),
         texts=texts,
-        prose_numbers=dict(Counter(number for text in texts for number in prose_numbers(text))),
+        prose_tokens=dict(Counter(token for text in texts for token in prose_tokens(text))),
+        number_phrases=dict(Counter(phrase for text in texts for phrase in number_phrases(text))),
     )
