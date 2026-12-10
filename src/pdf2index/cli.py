@@ -71,7 +71,7 @@ def main(
         bool, typer.Option("--keybert", help="Pick terms per page with KeyBERT (needs the keybert extra)")
     ] = False,
     tabs: Annotated[
-        str, typer.Option(help="Divider tabs for the PDF sections: letters, ranges (X-Z), prefixes (Sch)")
+        str, typer.Option(help="Divider tabs for the PDF sections: letters, ranges (X-Z or CD), prefixes (Sch)")
     ] = DEFAULT_TABS,
 ) -> None:
     if out.suffix.lower() == ".pdf":

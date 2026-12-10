@@ -15,8 +15,6 @@ class Line:
     runs: tuple[Run, ...]
     indent: float = 0.0
     height: float = geometry.LINE_HEIGHT
-    size: float = geometry.BODY_PT
-    ascent: float = geometry.BODY_ASCENT
     term: str | None = None
 
 
@@ -24,20 +22,11 @@ Block = list[Line]
 Section = list[Block]
 
 
-def grouped_by_section(entries: "tuple[Entry, ...]", tabs: tuple[Tab, ...]) -> dict[str, list["Entry"]]:
+def grouped_by_section(entries: "tuple[Entry, ...]", tabs: tuple[Tab, ...]) -> list[list["Entry"]]:
     sections: dict[str, list[Entry]] = {label: [] for label in (NON_LETTERS, *(tab.label for tab in tabs))}
     for entry in entries:
         sections[section_of(entry.term, tabs)].append(entry)
-    return {label: members for label, members in sections.items() if members}
-
-
-def heading_line(key: str) -> Line:
-    return Line(
-        ((key, True),),
-        height=geometry.LETTER_HEIGHT,
-        size=geometry.LETTER_PT,
-        ascent=geometry.LETTER_ASCENT,
-    )
+    return [members for members in sections.values() if members]
 
 
 def wrapped_lines(runs_per_line, term: str | None = None) -> list[Line]:
@@ -72,18 +61,13 @@ def entry_block(entry: "Entry", numbers: dict[str, int], measure: Measure) -> Bl
     return wrapped_lines(runs, entry.term)
 
 
-def section_blocks(key: str, entries: list["Entry"], numbers: dict[str, int], measure: Measure) -> Section:
-    blocks = [entry_block(entry, numbers, measure) for entry in entries]
-    blocks[0].insert(0, heading_line(key))
-    return blocks
+def section_blocks(entries: list["Entry"], numbers: dict[str, int], measure: Measure) -> Section:
+    return [entry_block(entry, numbers, measure) for entry in entries]
 
 
 def all_sections(index: "Index", tabs: tuple[Tab, ...], measure: Measure) -> list[Section]:
     numbers = {label: number for number, label in index.legend.items()}
-    sections = [
-        section_blocks(label, entries, numbers, measure)
-        for label, entries in grouped_by_section(index.entries, tabs).items()
-    ]
+    sections = [section_blocks(entries, numbers, measure) for entries in grouped_by_section(index.entries, tabs)]
     if not index.books:
         return sections
     first, *rest = sections or [[]]

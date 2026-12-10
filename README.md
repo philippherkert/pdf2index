@@ -67,11 +67,12 @@ divider: A4, one column in 10.5 pt, binding margin 20 mm (left on odd pages, rig
 top and bottom about 8 mm, no running header and no page numbers. Wrapped entries get a 5 mm hanging indent and break
 between page numbers. Pages in a location's `bold` set are printed bold: the most important pages of that term.
 
-The sections follow the divider's tabs, `--tabs` (default `A,...,S,Sch,St,...,Z`): a letter (`A`), a letter range that
-forms one section (`X-Z`), or a prefix (`Sch`) that takes the terms starting with it from its letter's section. The
-letters must cover A-Z once each. Non-letter terms come first under `#`; accented initials go under their base letter.
-Sections follow the tab order, each under a bold heading with the tab's label, and each starts on a front (odd) page,
-after a blank back page if needed, so a tab fits between the sheets. The book legend opens page 1 and the first section
+The sections follow the divider's tabs, `--tabs`: a letter (`A`), a letter range that forms one section (`X-Z`, or `CD`
+for consecutive letters), or a prefix (`Sch`) that takes the terms starting with it from its letter's section. The
+letters must cover A-Z once each. The default is a 20-tab German divider
+(Leitz 1201): `A,B,CD,E,F,G,H,IJ,K,L,M,NO,PQ,R,S,Sch,St,T-V,W,X-Z`. Non-letter terms form a first section of their own; accented initials go under their base letter.
+Sections follow the tab order without headings (the tab shows where you are); each starts at the top of a front (odd)
+page, after a blank back page if needed, so a tab fits between the sheets. The book legend opens page 1 and the first section
 follows it there. Only the PDF regroups terms; the text keeps its order.
 
 The PDF is written with [fpdf2](https://pypi.org/project/fpdf2/) because it is pure Python, small and subsets and

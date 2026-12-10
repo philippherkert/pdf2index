@@ -96,8 +96,8 @@ def test_cli_files_sections_under_the_given_tabs(tmp_path):
     result = run_cli(path, "--out", out, "--max-page-share", "1", "--no-cache", "--tabs", "A-M,N-Z")
     assert result.returncode == 0, result.stderr
     pdf = pdfium.PdfDocument(out.with_suffix(".pdf"))
-    headings = [line.text for page in pdf for line in page_lines(page) if line.is_letter_header]
-    assert headings == ["A-M", "N-Z"]
+    first_terms = [next((line.term for line in page_lines(page) if line.term), None) for page in pdf]
+    assert first_terms == ["Mimikatz", None, "Zorblatt"]
 
 
 def test_cli_refuses_a_tab_list_that_misses_letters(tmp_path):

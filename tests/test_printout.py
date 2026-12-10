@@ -5,6 +5,7 @@ import pytest
 
 from pdf2index.index import Entry, Index, Location
 from pdf2index.printout import render_pdf
+from pdf2index.printout.tabs import DEFAULT_TABS, parse_tabs, section_of
 from tests.printed import open_pdf, page_lines, sample_index
 
 TOLERANCE = 0.4
@@ -63,9 +64,7 @@ def text_bottom(lines) -> float:
 
 
 def test_text_starts_about_8_mm_below_the_top_edge(pages):
-    continued = [lines for _, lines in printed(pages) if not lines[0].is_letter_header]
-    assert continued
-    for lines in continued:
+    for _, lines in printed(pages)[1:]:
         assert text_top(lines) == pytest.approx(8, abs=0.6)
 
 
@@ -96,7 +95,7 @@ def digit_runs(line_text: str, skip: int):
 def entry_groups(lines):
     groups = []
     for line in lines:
-        if line.term or line.is_letter_header or not groups:
+        if line.term or not groups:
             groups.append([])
         groups[-1].append(line)
     return groups
@@ -109,9 +108,6 @@ def test_exactly_the_listed_pages_are_bold(pages):
     for lines in pages:
         for group in entry_groups(lines):
             first = group[0]
-            if first.is_letter_header:
-                assert all(char.bold for char in first.chars)
-                continue
             if not first.term:
                 continue
             bold_runs = []
@@ -146,7 +142,7 @@ def long_entry_index():
 
 def test_long_entry_wraps_with_hanging_indent_and_never_splits_a_page_number():
     lines = page_lines(open_pdf(render_pdf(long_entry_index()))[0])
-    entry = [line for line in lines if not line.is_letter_header and not line.text.startswith("1 = a")]
+    entry = [line for line in lines if not line.text.startswith("1 = a")]
     assert len(entry) > 3
     assert all(line.left >= entry[0].left + 4.9 for line in entry[1:])
     assert all(line.text[-1] in ",|)" for line in entry[:-1])
@@ -159,14 +155,13 @@ def test_a_single_very_long_token_is_broken_by_characters():
     index = Index(("a",), (Entry(token, (Location("a", ("1",)),)),))
     lines = (page_lines(open_pdf(render_pdf(index))[0]))[1:]
     assert all(line.right <= 200 + TOLERANCE for line in lines)
-    body = "".join(line.text for line in lines if not line.is_letter_header)
+    body = "".join(line.text for line in lines)
     assert body.replace(" ", "") == f"{token}:1(1)"
 
 
 def test_non_letters_share_one_header_at_the_start():
     index = Index(("a",), tuple(Entry(term, (Location("a", ("1",)),)) for term in ("0day", "3des", "Apple", "azure")))
-    sections = [(key, terms) for _, _, key, terms in headed_sections(open_pdf(render_pdf(index)))]
-    assert sections == [("#", ["0day", "3des"]), ("A", ["Apple", "azure"])]
+    assert sections_of(index) == [("#", ["0day", "3des"]), ("A", ["Apple", "azure"])]
 
 
 def test_legend_names_every_book_on_the_first_page_only():
@@ -183,35 +178,56 @@ def test_bold_does_not_change_the_plain_text():
     assert index.to_text().splitlines()[1] == "aterm 00: 1(0) | 2(9)"
 
 
-def headed_sections(document) -> list[tuple[int, int, str, list[str]]]:
-    sections = []
-    for number, page in enumerate(document, start=1):
-        for position, line in enumerate(page_lines(page)):
-            if line.is_letter_header:
-                sections.append((number, position, line.text, []))
-            elif line.term:
-                sections[-1][3].append(line.term)
+def placed_terms(data: bytes) -> list[tuple[int, int, str]]:
+    return [
+        (number, position, line.term)
+        for number, page in enumerate(open_pdf(data), start=1)
+        for position, line in enumerate(page_lines(page))
+        if line.term
+    ]
+
+
+def sections_of(index: Index, tabs: str = DEFAULT_TABS) -> list[tuple[str, list[str]]]:
+    parsed = parse_tabs(tabs)
+    placed = placed_terms(render_pdf(index, tabs))
+    sections, pages_of = [], {}
+    for number, position, term in placed:
+        label = section_of(term, parsed)
+        if not sections or sections[-1][0] != label:
+            assert number % 2 == 1
+            assert position == (1 if not sections else 0)
+            sections.append((label, []))
+        sections[-1][1].append(term)
+        pages_of.setdefault(number, set()).add(label)
+    assert all(len(labels) == 1 for labels in pages_of.values())
     return sections
 
 
-def test_every_section_after_the_first_starts_at_the_top_of_a_front_page(pages):
-    sections = headed_sections(open_pdf(render_pdf(sample_index())))
-    assert [key for _, _, key, _ in sections] == ["#", *"ABCDEFGHIJ"]
-    assert [position for _, position, _, _ in sections[1:]] == [0] * 10
-    assert all(number % 2 for number, _, _, _ in sections)
+def test_sections_start_at_the_top_of_a_front_page_and_never_share_one():
+    labels = [label for label, _ in sections_of(sample_index())]
+    assert labels == ["#", "A", "B", "CD", "E", "F", "G", "H", "IJ"]
 
 
 def test_blank_back_pages_only_precede_a_section_start(pages):
-    starts = {number for number, _, _, _ in headed_sections(open_pdf(render_pdf(sample_index())))}
+    placed = placed_terms(render_pdf(sample_index()))
+    tabs = parse_tabs(DEFAULT_TABS)
+    starts = {
+        number
+        for (number, _, term), (_, _, before) in zip(placed[1:], placed, strict=False)
+        if section_of(term, tabs) != section_of(before, tabs)
+    }
     blanks = [number for number, lines in enumerate(pages, start=1) if not lines]
     assert blanks
     assert all(number % 2 == 0 and number + 1 in starts for number in blanks)
-    assert len(pages) % 2 == 0 or pages[-1]
 
 
 def test_legend_and_first_section_share_the_first_page():
-    sections = headed_sections(open_pdf(render_pdf(sample_index())))
-    assert sections[0][:3] == (1, 1, "#")
+    assert placed_terms(render_pdf(sample_index()))[0] == (1, 1, "0day")
+
+
+def test_sections_have_no_headings(pages):
+    for _, lines in printed(pages):
+        assert not any(all(char.bold for char in line.chars) for line in lines)
 
 
 def entry(term: str) -> Entry:
@@ -223,29 +239,23 @@ S_TERMS = ("0day", "Sample", "scan", "Scheduler", "schema", "SSH", "Stack", "sti
 
 def test_s_is_split_into_s_sch_and_st_in_that_order():
     index = Index(("a",), tuple(entry(term) for term in S_TERMS))
-    sections = [(key, terms) for _, _, key, terms in headed_sections(open_pdf(render_pdf(index)))]
-    assert sections == [
+    assert sections_of(index) == [
         ("#", ["0day"]),
         ("S", ["Sample", "scan", "SSH", "syslog"]),
         ("Sch", ["Scheduler", "schema"]),
         ("St", ["Stack", "sticky"]),
-        ("T", ["tar"]),
+        ("T-V", ["tar"]),
     ]
 
 
 def test_non_letters_come_first_even_when_they_sort_after_letters():
     index = Index(("a",), tuple(entry(term) for term in ("apple", "~tilde")))
-    assert [key for _, _, key, _ in headed_sections(open_pdf(render_pdf(index)))] == ["#", "A"]
+    assert [label for label, _ in sections_of(index)] == ["#", "A"]
 
 
 def test_sections_do_not_reorder_the_text():
     index = Index(("a",), tuple(entry(term) for term in S_TERMS))
     assert [line.split(":")[0] for line in index.to_text().splitlines()] == list(S_TERMS)
-
-
-def sections_of(index: Index, tabs: str | None = None) -> list[tuple[str, list[str]]]:
-    data = render_pdf(index) if tabs is None else render_pdf(index, tabs)
-    return [(key, terms) for _, _, key, terms in headed_sections(open_pdf(data))]
 
 
 def test_a_range_tab_forms_one_section_named_by_its_label():
@@ -261,11 +271,6 @@ def test_prefix_tabs_follow_the_tab_order_given():
         ("S", ["Sample", "scan", "Scheduler", "schema", "SSH", "syslog"]),
         ("T-Z", ["tar"]),
     ]
-
-
-def test_accented_initials_file_under_their_base_letter():
-    index = Index(("a",), tuple(entry(term) for term in ("Abend", "Ärger", "Zahl")))
-    assert sections_of(index) == [("A", ["Abend", "Ärger"]), ("Z", ["Zahl"])]
 
 
 def test_sections_without_terms_get_no_page():

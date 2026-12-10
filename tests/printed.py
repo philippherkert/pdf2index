@@ -8,7 +8,6 @@ from pdf2index.index import Entry, Index, Location
 
 MM_PER_PT = 25.4 / 72
 TERM_LINE = re.compile(r"^(?P<term>.+?): \d+\(")
-HEADING = re.compile(r"#|[^\W\d_]+(-[^\W\d_])?")
 
 
 @dataclass(frozen=True)
@@ -41,10 +40,6 @@ class Line:
     def term(self) -> str | None:
         match = TERM_LINE.match(self.text)
         return match["term"] if match else None
-
-    @property
-    def is_letter_header(self) -> bool:
-        return all(char.bold for char in self.chars) and HEADING.fullmatch(self.text) is not None
 
 
 def is_bold(textpage, position: int) -> bool:
