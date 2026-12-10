@@ -35,7 +35,7 @@ def top_pages(item: Located, lookups: list[PageLookup], keywords: list[PageKeywo
     pages: dict[int, set[int]] = {}
     for book, page in best:
         pages.setdefault(book, set()).add(page)
-    return replace(item, pages=pages)
+    return replace(item, pages=pages, extra={})
 
 
 def page_limit(item: Located, total_pages: int, settings: Settings) -> float:

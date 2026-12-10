@@ -12,6 +12,7 @@ from pdf2index.keybert import PageKeywords, all_keywords
 from pdf2index.keybert_terms import caps_in, keybert_terms
 from pdf2index.matchers import PageLookup
 from pdf2index.numbering import page_numbers
+from pdf2index.ocr import ocr_lookup, recognized_books, with_ocr_pages
 from pdf2index.pdf import count_pages, read_book
 from pdf2index.progress import ProgressCallback, Tracker
 from pdf2index.settings import Settings
@@ -134,6 +135,8 @@ def build_index(
     else:
         terms = collect_terms(analyses, settings)
     located = drop_thin(merge_plurals(locate(terms, lookups, tracker)), lookups, settings)
+    recognized = recognized_books([books[book] for book in active], analyses, settings, tracker)
+    located = with_ocr_pages(located, [ocr_lookup(*pair) for pair in zip(recognized, pages, strict=True)])
     located = focus_frequent(located, lookups, keywords, settings)
     labels = [books[book].label for book in active]
     ordered = sorted(labels, key=lambda label: label_order(label, labels.index(label)))

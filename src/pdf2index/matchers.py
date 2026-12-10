@@ -45,6 +45,19 @@ class PageLookup:
             self.add_page(page, analysis.pages[page], analysis.technical_pages[page])
             self.titles[page] = f" {' '.join(page_parts(chunks_of(analysis.titles[page]), set())).lower()} "
 
+    @classmethod
+    def from_texts(cls, texts: dict[int, str]) -> "PageLookup":
+        lookup = cls.__new__(cls)
+        lookup.lower, lookup.exact, lookup.technical = defaultdict(set), defaultdict(set), defaultdict(set)
+        lookup.texts, lookup.counts, lookup.titles = {}, {}, {}
+        for page, text in texts.items():
+            chunks = chunks_of(text)
+            lookup.add_page(
+                page, page_parts(chunks, set()), sorted({name for c in chunks for name in c.technical_names})
+            )
+            lookup.titles[page] = " "
+        return lookup
+
     def add_page(self, page: int, parts: list[str], technical: list[str]) -> None:
         for part in parts:
             self.lower[part.lower()].add(page)

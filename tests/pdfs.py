@@ -1,6 +1,8 @@
+from importlib.resources import files
 from pathlib import Path
 
 from fpdf import FPDF
+from PIL import Image, ImageDraw, ImageFont
 
 
 def make_pdf(path: Path, pages: list[str], password: str | None = None, roman_labels: bool = False) -> Path:
@@ -30,5 +32,25 @@ def make_titled_pdf(path: Path, pages: list[tuple[str, str]]) -> Path:
             pdf.multi_cell(0, 12, title, new_x="LMARGIN", new_y="NEXT")
         pdf.set_font("Helvetica", size=11)
         pdf.multi_cell(0, 6, body)
+    pdf.output(str(path))
+    return path
+
+
+def text_image(text: str):
+    font = ImageFont.truetype(str(files("pdf2index") / "fonts" / "DejaVuSansCondensed.ttf"), 64)
+    image = Image.new("L", (1600, 300), 255)
+    ImageDraw.Draw(image).text((40, 100), text, font=font, fill=0)
+    return image
+
+
+def make_scanned_pdf(path: Path, pages: list[str | tuple[str]]) -> Path:
+    pdf = FPDF()
+    pdf.set_font("Helvetica", size=11)
+    for page in pages:
+        pdf.add_page()
+        if isinstance(page, tuple):
+            pdf.image(text_image(page[0]), x=10, y=20, w=190)
+        else:
+            pdf.multi_cell(0, 6, page)
     pdf.output(str(path))
     return path

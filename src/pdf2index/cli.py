@@ -62,6 +62,10 @@ def main(
     no_tagging: Annotated[
         bool, typer.Option("--no-tagging", help="Do not use spaCy to check phrase boundaries")
     ] = False,
+    keep_thin: Annotated[
+        bool, typer.Option("--keep-thin", help="Keep thin entries (one-page tokens with digits, passing phrases, ...)")
+    ] = False,
+    no_ocr: Annotated[bool, typer.Option("--no-ocr", help="Do not OCR image-only pages")] = False,
     keybert: Annotated[
         bool, typer.Option("--keybert", help="Pick terms per page with KeyBERT (needs the keybert extra)")
     ] = False,
@@ -82,6 +86,8 @@ def main(
         tag_phrases=not no_tagging,
         cache_dir=cache_dir,
         keybert=keybert,
+        drop_thin=not keep_thin,
+        ocr=not no_ocr,
     )
     console = Console(stderr=True)
     try:

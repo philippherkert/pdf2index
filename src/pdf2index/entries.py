@@ -14,6 +14,7 @@ Pages = dict[int, set[int]]
 class Located:
     term: Term
     pages: Pages = field(default_factory=dict)
+    extra: Pages = field(default_factory=dict)
 
     @property
     def page_count(self) -> int:
@@ -36,6 +37,7 @@ def merge_plurals(located: list[Located]) -> list[Located]:
         singular = next((words[form] for form in singular_keys(key) if form in words), None)
         if singular is not None:
             merge_pages(singular.pages, item.pages)
+            merge_pages(singular.extra, item.extra)
             merged.add(id(item))
     return [item for item in located if id(item) not in merged]
 
@@ -71,6 +73,7 @@ def merge_displays(located: list[Located]) -> dict[str, Pages]:
     by_display: dict[str, Pages] = defaultdict(dict)
     for item in located:
         merge_pages(by_display[item.term.display], item.pages)
+        merge_pages(by_display[item.term.display], item.extra)
     return by_display
 
 

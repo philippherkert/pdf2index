@@ -25,4 +25,5 @@ class Settings:
     keybert: bool = False
     keybert_threads: int = 2
     drop_thin: bool = True
+    ocr: bool = True
     flat_word_zipf: float = 3.5

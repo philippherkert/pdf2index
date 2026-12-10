@@ -78,3 +78,13 @@ def test_cli_refuses_an_out_path_that_is_a_pdf(tmp_path):
     assert result.returncode != 0
     assert ".pdf" in result.stderr + result.stdout
     assert "Traceback" not in result.stderr
+
+
+def test_cli_keeps_thin_entries_and_skips_ocr_when_asked(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", ["Cover", "Contents", "The host zq81box answered.", "Nothing."])
+    default, kept = tmp_path / "default.txt", tmp_path / "kept.txt"
+    assert run_cli(path, "--out", default, "--no-cache").returncode == 0
+    result = run_cli(path, "--out", kept, "--no-cache", "--keep-thin", "--no-ocr")
+    assert result.returncode == 0, result.stderr
+    assert "zq81box" not in parse_index(default.read_text(), {1: "pdf-1"})
+    assert "zq81box" in parse_index(kept.read_text(), {1: "pdf-1"})

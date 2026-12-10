@@ -64,7 +64,7 @@ def test_cached_analysis_has_no_text_of_skipped_pages(tmp_path, index_of):
     path = make_pdf(tmp_path / "a.pdf", ["Cover zorblatt.", "Contents.", "Body quux."])
     settings = Settings(cache_dir=tmp_path / "cache")
     index_of([path], settings=settings)
-    analysis = load_analysis(next((tmp_path / "cache").glob("*.json.gz")))
+    analysis = load_analysis(next(f for f in (tmp_path / "cache").glob("*.json.gz") if "-ocr" not in f.name))
     assert analysis.texts[:2] == ["", ""]
 
 
