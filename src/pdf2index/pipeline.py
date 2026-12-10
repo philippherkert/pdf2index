@@ -8,6 +8,7 @@ from pdf2index.duplicates import Keys, boilerplate_pages, combined_copies, line_
 from pdf2index.entries import Located, build_entries, merge_plurals
 from pdf2index.focus import focus_frequent
 from pdf2index.index import Index, Skipped
+from pdf2index.key_pages import with_key_pages
 from pdf2index.keybert import PageKeywords, all_keywords
 from pdf2index.keybert_terms import caps_in, keybert_terms
 from pdf2index.matchers import PageLookup
@@ -137,7 +138,7 @@ def build_index(
     located = drop_thin(merge_plurals(locate(terms, lookups, tracker)), lookups, settings)
     recognized = recognized_books([books[book] for book in active], analyses, settings, tracker)
     located = with_ocr_pages(located, [ocr_lookup(*pair) for pair in zip(recognized, pages, strict=True)])
-    located = focus_frequent(located, lookups, keywords, settings)
+    located = with_key_pages(focus_frequent(located, lookups, keywords, settings), lookups, keywords)
     labels = [books[book].label for book in active]
     ordered = sorted(labels, key=lambda label: label_order(label, labels.index(label)))
     return Index(tuple(ordered), build_entries(located, labels, numbers, settings), tuple(skipped))

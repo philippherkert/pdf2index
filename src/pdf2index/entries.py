@@ -15,6 +15,7 @@ class Located:
     term: Term
     pages: Pages = field(default_factory=dict)
     extra: Pages = field(default_factory=dict)
+    key: Pages = field(default_factory=dict)
 
     @property
     def page_count(self) -> int:
@@ -38,6 +39,7 @@ def merge_plurals(located: list[Located]) -> list[Located]:
         if singular is not None:
             merge_pages(singular.pages, item.pages)
             merge_pages(singular.extra, item.extra)
+            merge_pages(singular.key, item.key)
             merged.add(id(item))
     return [item for item in located if id(item) not in merged]
 
@@ -69,11 +71,13 @@ def without_enclosed_fragments(located: list[Located]) -> list[Located]:
     return [item for item in located if not (item.term.kind == "phrase" and only_inside(item, long_forms))]
 
 
-def merge_displays(located: list[Located]) -> dict[str, Pages]:
-    by_display: dict[str, Pages] = defaultdict(dict)
+def merge_displays(located: list[Located]) -> dict[str, tuple[Pages, Pages]]:
+    by_display: dict[str, tuple[Pages, Pages]] = defaultdict(lambda: ({}, {}))
     for item in located:
-        merge_pages(by_display[item.term.display], item.pages)
-        merge_pages(by_display[item.term.display], item.extra)
+        pages, key = by_display[item.term.display]
+        merge_pages(pages, item.pages)
+        merge_pages(pages, item.extra)
+        merge_pages(key, item.key)
     return by_display
 
 
@@ -93,13 +97,16 @@ def wanted(item: Located, settings: Settings) -> bool:
     return not (item.term.kind == "short" and item.page_count < settings.min_short_pages)
 
 
-def location(label: str, pages: set[int], numbers: list[str | None]) -> Location:
-    return Location(label, tuple(numbers[page] for page in sorted(pages)))
+def location(label: str, pages: set[int], key: set[int], numbers: list[str | None]) -> Location:
+    return Location(label, tuple(numbers[page] for page in sorted(pages)), tuple(numbers[page] for page in sorted(key)))
 
 
-def to_entry(display: str, pages: Pages, labels: list[str], numbers: list[list[str | None]]) -> Entry:
+def to_entry(display: str, found: tuple[Pages, Pages], labels: list[str], numbers: list[list[str | None]]) -> Entry:
+    pages, key = found
     books = sorted((book for book in pages if pages[book]), key=lambda book: label_order(labels[book], book))
-    return Entry(display, tuple(location(labels[book], pages[book], numbers[book]) for book in books))
+    return Entry(
+        display, tuple(location(labels[book], pages[book], key.get(book, set()), numbers[book]) for book in books)
+    )
 
 
 def build_entries(
