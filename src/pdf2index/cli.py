@@ -9,6 +9,7 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, T
 from pdf2index.keybert import MissingExtraError
 from pdf2index.pdf import PdfPasswordError
 from pdf2index.pipeline import build_index
+from pdf2index.printout.tabs import DEFAULT_TABS, parse_tabs
 from pdf2index.progress import ProgressEvent
 from pdf2index.settings import PageNumbers, Settings
 from pdf2index.sources import sources_from_paths
@@ -69,6 +70,9 @@ def main(
     keybert: Annotated[
         bool, typer.Option("--keybert", help="Pick terms per page with KeyBERT (needs the keybert extra)")
     ] = False,
+    tabs: Annotated[
+        str, typer.Option(help="Divider tabs for the PDF sections: letters, ranges (X-Z), prefixes (Sch)")
+    ] = DEFAULT_TABS,
 ) -> None:
     if out.suffix.lower() == ".pdf":
         raise typer.BadParameter("give the text file name; the PDF is written next to it as .pdf", param_hint="--out")
@@ -88,6 +92,7 @@ def main(
         keybert=keybert,
         drop_thin=not keep_thin,
         ocr=not no_ocr,
+        tabs=validated_tabs(tabs),
     )
     console = Console(stderr=True)
     try:
@@ -100,11 +105,19 @@ def main(
         console.print(f"skipped {skipped.label}: {skipped.reason}")
     console.print("books: " + ", ".join(f"{number} = {label}" for number, label in index.legend.items()))
     out.write_text(index.to_text(), encoding="utf-8")
-    index.to_pdf(out.with_suffix(".pdf"))
+    index.to_pdf(out.with_suffix(".pdf"), settings.tabs)
     console.print(f"{len(index.entries)} terms written to {out} and {out.with_suffix('.pdf')}")
 
 
 def validated_page_numbers(value: str) -> PageNumbers:
     if value not in ("auto", "labels", "offset"):
         raise typer.BadParameter("must be auto, labels or offset", param_hint="--page-numbers")
+    return value
+
+
+def validated_tabs(value: str) -> str:
+    try:
+        parse_tabs(value)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--tabs") from error
     return value

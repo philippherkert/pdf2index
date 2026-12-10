@@ -69,7 +69,7 @@ def test_cli_writes_a_print_ready_pdf_next_to_the_text(tmp_path):
     result = run_cli(path, "--out", out, "--max-page-share", "1", "--no-cache")
     assert result.returncode == 0, result.stderr
     pdf = pdfium.PdfDocument(out.with_suffix(".pdf"))
-    assert "Mimikatz" in page_lines(pdf[0])[0].text
+    assert any("Mimikatz" in line.text for line in page_lines(pdf[0]))
 
 
 def test_cli_refuses_an_out_path_that_is_a_pdf(tmp_path):
@@ -88,3 +88,21 @@ def test_cli_keeps_thin_entries_and_skips_ocr_when_asked(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "zq81box" not in parse_index(default.read_text(), {1: "pdf-1"})
     assert "zq81box" in parse_index(kept.read_text(), {1: "pdf-1"})
+
+
+def test_cli_files_sections_under_the_given_tabs(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", ["Cover", "Contents", "Mimikatz here.", "Zorblatt there."])
+    out = tmp_path / "index.txt"
+    result = run_cli(path, "--out", out, "--max-page-share", "1", "--no-cache", "--tabs", "A-M,N-Z")
+    assert result.returncode == 0, result.stderr
+    pdf = pdfium.PdfDocument(out.with_suffix(".pdf"))
+    headings = [line.text for page in pdf for line in page_lines(page) if line.is_letter_header]
+    assert headings == ["A-M", "N-Z"]
+
+
+def test_cli_refuses_a_tab_list_that_misses_letters(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", ["Mimikatz"])
+    result = run_cli(path, "--out", tmp_path / "index.txt", "--no-cache", "--tabs", "A-M")
+    assert result.returncode != 0
+    assert "--tabs" in result.stderr + result.stdout
+    assert "Traceback" not in result.stderr

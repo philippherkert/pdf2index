@@ -3,10 +3,11 @@ from typing import TYPE_CHECKING
 
 from pdf2index.printout import geometry
 from pdf2index.printout.atoms import Run, entry_atoms, legend_atoms
+from pdf2index.printout.tabs import NON_LETTERS, Tab, section_of
 from pdf2index.printout.wrap import Measure, wrap_atoms
 
 if TYPE_CHECKING:
-    from pdf2index.index import Index
+    from pdf2index.index import Entry, Index
 
 
 @dataclass(frozen=True)
@@ -17,12 +18,17 @@ class Line:
     size: float = geometry.BODY_PT
     ascent: float = geometry.BODY_ASCENT
     term: str | None = None
-    heading: bool = False
 
 
-def letter_key(term: str) -> str:
-    first = term[:1]
-    return first.upper()[:1] if first.isalpha() else "#"
+Block = list[Line]
+Section = list[Block]
+
+
+def grouped_by_section(entries: "tuple[Entry, ...]", tabs: tuple[Tab, ...]) -> dict[str, list["Entry"]]:
+    sections: dict[str, list[Entry]] = {label: [] for label in (NON_LETTERS, *(tab.label for tab in tabs))}
+    for entry in entries:
+        sections[section_of(entry.term, tabs)].append(entry)
+    return {label: members for label, members in sections.items() if members}
 
 
 def heading_line(key: str) -> Line:
@@ -31,7 +37,6 @@ def heading_line(key: str) -> Line:
         height=geometry.LETTER_HEIGHT,
         size=geometry.LETTER_PT,
         ascent=geometry.LETTER_ASCENT,
-        heading=True,
     )
 
 
@@ -56,25 +61,30 @@ def legend_block(index: "Index", measure: Measure) -> list[Line]:
     return lines
 
 
-def entry_blocks(index: "Index", measure: Measure) -> list[list[Line]]:
-    numbers = {label: number for number, label in index.legend.items()}
-    blocks, key = [], None
-    for entry in index.entries:
-        runs = wrap_atoms(
-            entry_atoms(entry, numbers),
-            geometry.TEXT_WIDTH,
-            geometry.TEXT_WIDTH - geometry.HANGING_INDENT,
-            measure,
-            geometry.BODY_PT,
-        )
-        lines = wrapped_lines(runs, entry.term)
-        if letter_key(entry.term) != key:
-            key = letter_key(entry.term)
-            lines.insert(0, heading_line(key))
-        blocks.append(lines)
+def entry_block(entry: "Entry", numbers: dict[str, int], measure: Measure) -> Block:
+    runs = wrap_atoms(
+        entry_atoms(entry, numbers),
+        geometry.TEXT_WIDTH,
+        geometry.TEXT_WIDTH - geometry.HANGING_INDENT,
+        measure,
+        geometry.BODY_PT,
+    )
+    return wrapped_lines(runs, entry.term)
+
+
+def section_blocks(key: str, entries: list["Entry"], numbers: dict[str, int], measure: Measure) -> Section:
+    blocks = [entry_block(entry, numbers, measure) for entry in entries]
+    blocks[0].insert(0, heading_line(key))
     return blocks
 
 
-def all_blocks(index: "Index", measure: Measure) -> list[list[Line]]:
-    blocks = entry_blocks(index, measure)
-    return [legend_block(index, measure), *blocks] if index.books else blocks
+def all_sections(index: "Index", tabs: tuple[Tab, ...], measure: Measure) -> list[Section]:
+    numbers = {label: number for number, label in index.legend.items()}
+    sections = [
+        section_blocks(label, entries, numbers, measure)
+        for label, entries in grouped_by_section(index.entries, tabs).items()
+    ]
+    if not index.books:
+        return sections
+    first, *rest = sections or [[]]
+    return [[legend_block(index, measure), *first], *rest]

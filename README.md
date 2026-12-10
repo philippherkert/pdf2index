@@ -61,13 +61,18 @@ Image-only pages (scanned slides, screenshots) are read with [tesseract](https:/
 when it is installed (`apt install tesseract-ocr`); otherwise pdf2index warns once and continues. Recognized text only
 adds pages to terms that already have an entry from the text pages; it never creates an entry. `--no-ocr` skips it.
 
-Next to `index.txt` the CLI always writes `index.pdf` (`--out` must not end in `.pdf`; `Index.to_pdf(path)` does the same
-from Python). It is made for a duplex black-and-white laser printer and a two-hole binder (ISO 838): A4, one column in
-10.5 pt, binding margin 20 mm (left on odd pages, right on even pages), outer margin 10 mm, top and bottom 8 mm.
-Wrapped entries get a 5 mm hanging indent and break between page numbers. A bold letter (`#` for digits and symbols)
-starts each section. Pages in a location's `bold` set are printed bold: the most important pages of that term.
-A dictionary-style running header, aligned to the outer edge where the thumb flips the pages, shows the first and
-last term of the page; the page number sits in the footer on the outer edge. A compact book legend opens page 1.
+Next to `index.txt` the CLI always writes `index.pdf` (`--out` must not end in `.pdf`; `Index.to_pdf(path, tabs)` does
+the same from Python). It is made for a duplex black-and-white laser printer, a two-hole binder (ISO 838) and an A-Z
+divider: A4, one column in 10.5 pt, binding margin 20 mm (left on odd pages, right on even pages), outer margin 10 mm,
+top and bottom about 8 mm, no running header and no page numbers. Wrapped entries get a 5 mm hanging indent and break
+between page numbers. Pages in a location's `bold` set are printed bold: the most important pages of that term.
+
+The sections follow the divider's tabs, `--tabs` (default `A,...,S,Sch,St,...,Z`): a letter (`A`), a letter range that
+forms one section (`X-Z`), or a prefix (`Sch`) that takes the terms starting with it from its letter's section. The
+letters must cover A-Z once each. Non-letter terms come first under `#`; accented initials go under their base letter.
+Sections follow the tab order, each under a bold heading with the tab's label, and each starts on a front (odd) page,
+after a blank back page if needed, so a tab fits between the sheets. The book legend opens page 1 and the first section
+follows it there. Only the PDF regroups terms; the text keeps its order.
 
 The PDF is written with [fpdf2](https://pypi.org/project/fpdf2/) because it is pure Python, small and subsets and
 embeds TrueType fonts itself, where reportlab is larger and ships C accelerators. The bundled font is DejaVu Sans

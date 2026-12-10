@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from pdf2index.printout.tabs import DEFAULT_TABS
+
 PageNumbers = Literal["auto", "labels", "offset"]
 
 
@@ -27,3 +29,4 @@ class Settings:
     drop_thin: bool = True
     ocr: bool = True
     flat_word_zipf: float = 3.5
+    tabs: str = DEFAULT_TABS

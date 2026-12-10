@@ -8,6 +8,7 @@ from pdf2index.index import Entry, Index, Location
 
 MM_PER_PT = 25.4 / 72
 TERM_LINE = re.compile(r"^(?P<term>.+?): \d+\(")
+HEADING = re.compile(r"#|[^\W\d_]+(-[^\W\d_])?")
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,7 @@ class Line:
 
     @property
     def is_letter_header(self) -> bool:
-        return len(self.text) == 1
+        return all(char.bold for char in self.chars) and HEADING.fullmatch(self.text) is not None
 
 
 def is_bold(textpage, position: int) -> bool:
@@ -67,10 +68,6 @@ def page_lines(page) -> list[Line]:
     if current:
         lines.append(Line(tuple(current)))
     return lines
-
-
-def body_lines(lines: list[Line]) -> list[Line]:
-    return lines[1:-1]
 
 
 def open_pdf(data: bytes) -> pdfium.PdfDocument:
