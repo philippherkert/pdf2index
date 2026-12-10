@@ -43,8 +43,3 @@ def entry_atoms(entry: "Entry", numbers: dict[str, int]) -> list[Atom]:
     for position, location in enumerate(entry.locations):
         atoms += location_atoms(location, numbers[location.book], position == last)
     return atoms
-
-
-def legend_atoms(legend: dict[int, str]) -> list[Atom]:
-    items = [f"{number} = {label}" for number, label in legend.items()]
-    return [plain(item if position == len(items) - 1 else f"{item},") for position, item in enumerate(items)]

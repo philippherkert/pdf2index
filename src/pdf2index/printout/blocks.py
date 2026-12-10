@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pdf2index.printout import geometry
-from pdf2index.printout.atoms import Run, entry_atoms, legend_atoms
+from pdf2index.printout.atoms import Run, entry_atoms
 from pdf2index.printout.tabs import NON_LETTERS, Tab, section_of
 from pdf2index.printout.wrap import Measure, wrap_atoms
 
@@ -36,20 +36,6 @@ def wrapped_lines(runs_per_line, term: str | None = None) -> list[Line]:
     ]
 
 
-def legend_block(index: "Index", measure: Measure) -> list[Line]:
-    runs = wrap_atoms(
-        legend_atoms(index.legend),
-        geometry.TEXT_WIDTH,
-        geometry.TEXT_WIDTH - geometry.HANGING_INDENT,
-        measure,
-        geometry.BODY_PT,
-    )
-    lines = wrapped_lines(runs)
-    last = lines[-1]
-    lines[-1] = Line(last.runs, last.indent, last.height + geometry.LEGEND_GAP)
-    return lines
-
-
 def entry_block(entry: "Entry", numbers: dict[str, int], measure: Measure) -> Block:
     runs = wrap_atoms(
         entry_atoms(entry, numbers),
@@ -67,8 +53,4 @@ def section_blocks(entries: list["Entry"], numbers: dict[str, int], measure: Mea
 
 def all_sections(index: "Index", tabs: tuple[Tab, ...], measure: Measure) -> list[Section]:
     numbers = {label: number for number, label in index.legend.items()}
-    sections = [section_blocks(entries, numbers, measure) for entries in grouped_by_section(index.entries, tabs)]
-    if not index.books:
-        return sections
-    first, *rest = sections or [[]]
-    return [[legend_block(index, measure), *first], *rest]
+    return [section_blocks(entries, numbers, measure) for entries in grouped_by_section(index.entries, tabs)]

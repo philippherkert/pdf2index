@@ -64,7 +64,7 @@ def text_bottom(lines) -> float:
 
 
 def test_text_starts_about_8_mm_below_the_top_edge(pages):
-    for _, lines in printed(pages)[1:]:
+    for _, lines in printed(pages):
         assert text_top(lines) == pytest.approx(8, abs=0.6)
 
 
@@ -126,7 +126,7 @@ def test_exactly_the_listed_pages_are_bold(pages):
 
 
 def test_terms_are_never_bold(pages):
-    for lines in pages[1:]:
+    for lines in pages:
         for line in lines:
             if line.term:
                 assert not any(char.bold for char in line.chars[: len(line.term)])
@@ -153,7 +153,7 @@ def test_long_entry_wraps_with_hanging_indent_and_never_splits_a_page_number():
 def test_a_single_very_long_token_is_broken_by_characters():
     token = "x" * 300
     index = Index(("a",), (Entry(token, (Location("a", ("1",)),)),))
-    lines = (page_lines(open_pdf(render_pdf(index))[0]))[1:]
+    lines = page_lines(open_pdf(render_pdf(index))[0])
     assert all(line.right <= 200 + TOLERANCE for line in lines)
     body = "".join(line.text for line in lines)
     assert body.replace(" ", "") == f"{token}:1(1)"
@@ -164,12 +164,10 @@ def test_non_letters_share_one_header_at_the_start():
     assert sections_of(index) == [("#", ["0day", "3des"]), ("A", ["Apple", "azure"])]
 
 
-def test_legend_names_every_book_on_the_first_page_only():
+def test_the_first_page_starts_with_the_first_term_and_has_no_book_legend():
     lines = page_lines(open_pdf(render_pdf(sample_index()))[0])
-    first = " ".join(line.text for line in (lines)[:2])
-    assert "1 = a" in first
-    assert "2 = b" in first
-    assert lines[0].text.startswith("1 = a")
+    assert lines[0].text.startswith("0day")
+    assert not any(" = " in line.text for line in lines)
 
 
 def test_bold_does_not_change_the_plain_text():
@@ -195,7 +193,7 @@ def sections_of(index: Index, tabs: str = DEFAULT_TABS) -> list[tuple[str, list[
         label = section_of(term, parsed)
         if not sections or sections[-1][0] != label:
             assert number % 2 == 1
-            assert position == (1 if not sections else 0)
+            assert position == 0
             sections.append((label, []))
         sections[-1][1].append(term)
         pages_of.setdefault(number, set()).add(label)
@@ -219,10 +217,6 @@ def test_blank_back_pages_only_precede_a_section_start(pages):
     blanks = [number for number, lines in enumerate(pages, start=1) if not lines]
     assert blanks
     assert all(number % 2 == 0 and number + 1 in starts for number in blanks)
-
-
-def test_legend_and_first_section_share_the_first_page():
-    assert placed_terms(render_pdf(sample_index()))[0] == (1, 1, "0day")
 
 
 def test_sections_have_no_headings(pages):
