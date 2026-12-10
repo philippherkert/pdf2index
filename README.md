@@ -40,10 +40,16 @@ Text that is not content is left out:
 Page numbers are the PDF's page labels when it has them; otherwise the first two pages (cover and front matter)
 are skipped and the third page is page 1. `--page-offset` and `--page-numbers auto|labels|offset` change this.
 
-`--max-zipf` sets how rare a word must be (default 4.0; lower keeps fewer words). `--max-page-share` drops terms
-that are also common English (Zipf >= 3.0) when found on more than that share of all pages (default 0.1),
-except terms on at most `--share-floor-pages` pages (default 10). Rare words, acronyms and technical tokens are
-never dropped for being on many pages.
+`--max-zipf` sets how rare a word must be (default 4.0; lower keeps fewer words); a word that is fairly common
+English (Zipf >= 3.0) also needs two pages. A term found on too many pages is kept but lists only its
+`--top-pages` (default 20) pages, ranked by how much each page is about it: the term in the page's title (its
+largest-font line), its density on the page, and in KeyBERT mode its keyword rank. "Too many" is more than
+`--max-page-share` (default 0.1, at least `--share-floor-pages` 10) for common words and more than
+`--max-term-share` (default 0.25) for everything else. Hashes, encoded IDs and percent-escaped paths get no entry.
+`--min-phrase-pages` (default 2) is how many pages a phrase needs.
+
+`tools/evaluate.py` (in the repository) scores index texts against hand-written judgment files: recall on
+(term, page) pairs, junk rate on a blind sample, printed pages.
 
 Phrases are recurring runs of words between stopwords and punctuation. With the optional `nlp` extra and spaCy's
 small English model installed, a phrase may not start on a verb or adverb nor end on a verb, adverb or adjective,

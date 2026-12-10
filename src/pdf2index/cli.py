@@ -46,8 +46,15 @@ def main(
     password: Annotated[str, typer.Option("--password", "-p", help="Password for encrypted PDFs")] = "",
     max_zipf: Annotated[float, typer.Option(help="Keep words rarer than this Zipf frequency")] = 4.0,
     max_phrase_zipf: Annotated[float, typer.Option(help="Keep phrases rarer than this Zipf frequency")] = 4.5,
-    max_page_share: Annotated[float, typer.Option(help="Drop terms on more than this share of pages")] = 0.1,
-    share_floor_pages: Annotated[int, typer.Option(help="Never drop a term on at most this many pages")] = 10,
+    max_page_share: Annotated[
+        float, typer.Option(help="Common words on more than this share of pages list only their top pages")
+    ] = 0.1,
+    share_floor_pages: Annotated[int, typer.Option(help="Common words on at most this many pages list all")] = 10,
+    max_term_share: Annotated[
+        float, typer.Option(help="Other terms on more than this share of pages list only their top pages")
+    ] = 0.25,
+    top_pages: Annotated[int, typer.Option(help="How many top pages a too frequent term lists")] = 20,
+    min_phrase_pages: Annotated[int, typer.Option(help="Pages a phrase must occur on")] = 2,
     page_numbers: Annotated[str, typer.Option(help="auto, labels or offset")] = "auto",
     page_offset: Annotated[int, typer.Option(help="Pages before the one numbered 1")] = 2,
     cache_dir: Annotated[Path | None, typer.Option(help="Cache directory")] = None,
@@ -64,6 +71,9 @@ def main(
         max_phrase_zipf=max_phrase_zipf,
         max_page_share=max_page_share,
         share_floor_pages=share_floor_pages,
+        max_term_share=max_term_share,
+        top_pages=top_pages,
+        min_phrase_pages=min_phrase_pages,
         page_numbers=validated_page_numbers(page_numbers),
         page_offset=page_offset,
         cache=not no_cache,

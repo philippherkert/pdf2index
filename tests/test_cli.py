@@ -50,3 +50,12 @@ def test_cli_keybert_mode_without_the_extra_says_how_to_install_it(tmp_path):
     assert result.returncode != 0
     assert "pdf2index[keybert]" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_cli_limits_a_frequent_term_to_its_top_pages(tmp_path):
+    nouns = ["apples", "rivers", "towers", "lanterns", "meadows", "harbors"]
+    pages = ["Cover", "Contents", *[f"Mimikatz dumps {noun}." for noun in nouns], *[f"Plain {noun}." for noun in nouns]]
+    out = tmp_path / "index.txt"
+    result = run_cli(make_pdf(tmp_path / "a.pdf", pages), "--out", out, "--top-pages", "2", "--no-cache")
+    assert result.returncode == 0, result.stderr
+    assert len(parse_index(out.read_text(), {1: "a"})["Mimikatz"]["a"]) == 2
