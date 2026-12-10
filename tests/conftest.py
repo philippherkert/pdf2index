@@ -5,7 +5,7 @@ import pytest
 from pdf2index import BookSource, Settings, build_index
 from tests.parse import parse_index
 
-PLAIN = Settings(page_offset=0, max_page_share=1.0, cache=False)
+PLAIN = Settings(page_offset=0, max_page_share=1.0, cache=False, drop_thin=False)
 
 
 def sources(paths: list[Path], passwords: dict[Path, str] | None = None) -> list[BookSource]:

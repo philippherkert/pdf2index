@@ -24,3 +24,5 @@ class Settings:
     cache_dir: Path | None = None
     keybert: bool = False
     keybert_threads: int = 2
+    drop_thin: bool = True
+    flat_word_zipf: float = 3.5

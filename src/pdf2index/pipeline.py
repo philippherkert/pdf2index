@@ -18,6 +18,7 @@ from pdf2index.settings import Settings
 from pdf2index.sources import BookSource, label_order
 from pdf2index.tagging import tagging_enabled
 from pdf2index.terms import Candidates, Term, select_terms
+from pdf2index.thin import drop_thin
 
 LOCATE_BATCH = 500
 
@@ -132,7 +133,8 @@ def build_index(
         terms, keywords = hybrid_terms([books[book].path for book in active], analyses, pages, settings, tracker)
     else:
         terms = collect_terms(analyses, settings)
-    located = focus_frequent(merge_plurals(locate(terms, lookups, tracker)), lookups, keywords, settings)
+    located = drop_thin(merge_plurals(locate(terms, lookups, tracker)), lookups, settings)
+    located = focus_frequent(located, lookups, keywords, settings)
     labels = [books[book].label for book in active]
     ordered = sorted(labels, key=lambda label: label_order(label, labels.index(label)))
     return Index(tuple(ordered), build_entries(located, labels, numbers, settings), tuple(skipped))

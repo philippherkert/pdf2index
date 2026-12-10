@@ -51,7 +51,7 @@ def test_common_english_word_is_dropped_and_rare_one_kept(tmp_path, index_of):
 
 def test_rarity_threshold_is_a_setting(tmp_path, index_of):
     pages = ["The house has a window.", "Another house."]
-    loose = Settings(page_offset=0, max_page_share=1.0, cache=False, max_zipf=7.0)
+    loose = Settings(page_offset=0, max_page_share=1.0, cache=False, max_zipf=7.0, drop_thin=False)
     assert "house" in index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=loose)
 
 
@@ -95,8 +95,8 @@ def test_technical_tokens_are_kept_on_exact_pages(tmp_path, index_of):
 def test_moderately_common_word_on_too_many_pages_keeps_only_its_top_pages(tmp_path, index_of):
     pages = [f"The proxy page {i}." for i in range(4)] + filler(6)
     path = make_pdf(tmp_path / "a.pdf", pages)
-    strict = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, top_pages=2, cache=False)
-    loose = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, top_pages=2, cache=False)
+    strict = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, top_pages=2, cache=False, drop_thin=False)
+    loose = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, top_pages=2, cache=False, drop_thin=False)
     assert len(index_of([path], settings=strict)["proxy"]["book-1"]) == 2
     assert len(index_of([path], settings=loose)["proxy"]["book-1"]) == 4
 
