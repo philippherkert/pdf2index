@@ -53,6 +53,14 @@ largest-font line), its density on the page, and in KeyBERT mode its keyword ran
 
 ## Printed index
 
+Thin entries get no entry (`--keep-thin` keeps them): a token with a digit on a single page, a fairly common word
+that occurs at most once per page and never in a page title, a phrase of common words on at most two pages, and a
+one-page hyphenated compound of common words.
+
+Image-only pages (scanned slides, screenshots) are read with [tesseract](https://github.com/tesseract-ocr/tesseract)
+when it is installed (`apt install tesseract-ocr`); otherwise pdf2index warns once and continues. Recognized text only
+adds pages to terms that already have an entry from the text pages; it never creates an entry. `--no-ocr` skips it.
+
 Next to `index.txt` the CLI always writes `index.pdf` (`--out` must not end in `.pdf`; `Index.to_pdf(path)` does the same
 from Python). It is made for a duplex black-and-white laser printer and a two-hole binder (ISO 838): A4, one column in
 10.5 pt, binding margin 20 mm (left on odd pages, right on even pages), outer margin 10 mm, top and bottom 8 mm.
