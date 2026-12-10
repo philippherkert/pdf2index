@@ -1,0 +1,29 @@
+PAGE_WIDTH = 210.0
+PAGE_HEIGHT = 297.0
+BINDING_MARGIN = 20.0
+OUTER_MARGIN = 10.0
+TEXT_WIDTH = PAGE_WIDTH - BINDING_MARGIN - OUTER_MARGIN
+HANGING_INDENT = 5.0
+
+BODY_PT = 10.5
+SMALL_PT = 9.0
+LETTER_PT = 15.0
+
+HEADER_BASELINE = 11.6
+FOOTER_BASELINE = 287.6
+BODY_TOP = 15.5
+BODY_BOTTOM = 283.0
+
+LINE_HEIGHT = 4.5
+LETTER_HEIGHT = 9.0
+LEGEND_GAP = 3.0
+BODY_ASCENT = 3.4
+LETTER_ASCENT = 6.5
+
+
+def left_margin(page_number: int) -> float:
+    return BINDING_MARGIN if page_number % 2 else OUTER_MARGIN
+
+
+def outer_edge_is_right(page_number: int) -> bool:
+    return bool(page_number % 2)

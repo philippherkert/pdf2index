@@ -2,10 +2,12 @@ import importlib.util
 import subprocess
 import sys
 
+import pypdfium2 as pdfium
 import pytest
 
 from tests.parse import parse_index
 from tests.pdfs import make_pdf
+from tests.printed import page_lines
 
 
 def run_cli(*args) -> subprocess.CompletedProcess:
@@ -59,3 +61,20 @@ def test_cli_limits_a_frequent_term_to_its_top_pages(tmp_path):
     result = run_cli(make_pdf(tmp_path / "a.pdf", pages), "--out", out, "--top-pages", "2", "--no-cache")
     assert result.returncode == 0, result.stderr
     assert len(parse_index(out.read_text(), {1: "a"})["Mimikatz"]["a"]) == 2
+
+
+def test_cli_writes_a_print_ready_pdf_next_to_the_text(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", ["Cover", "Contents", "Mimikatz here."])
+    out = tmp_path / "index.txt"
+    result = run_cli(path, "--out", out, "--max-page-share", "1", "--no-cache")
+    assert result.returncode == 0, result.stderr
+    pdf = pdfium.PdfDocument(out.with_suffix(".pdf"))
+    assert "Mimikatz" in page_lines(pdf[0])[0].text
+
+
+def test_cli_refuses_an_out_path_that_is_a_pdf(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", ["Mimikatz"])
+    result = run_cli(path, "--out", tmp_path / "index.pdf", "--no-cache")
+    assert result.returncode != 0
+    assert ".pdf" in result.stderr + result.stdout
+    assert "Traceback" not in result.stderr
