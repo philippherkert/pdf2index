@@ -10,7 +10,7 @@ from pdf2index.analysis import BookAnalysis
 from pdf2index.settings import Settings
 from pdf2index.tagging import tagging_enabled
 
-PIPELINE_VERSION = "2.5.0"
+PIPELINE_VERSION = "2.6.0"
 
 
 def sha256_of(path: Path) -> str:
@@ -21,11 +21,11 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def cache_path(settings: Settings, sha256: str, variant: str) -> Path | None:
+def cache_path(settings: Settings, sha256: str, variant: str, version: str = PIPELINE_VERSION) -> Path | None:
     if not settings.cache:
         return None
     directory = settings.cache_dir or Path(user_cache_dir("pdf2index"))
-    return directory / f"{sha256}-{PIPELINE_VERSION}-{variant}.json.gz"
+    return directory / f"{sha256}-{version}-{variant}.json.gz"
 
 
 def cache_file(settings: Settings, sha256: str) -> Path | None:

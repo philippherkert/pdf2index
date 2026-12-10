@@ -26,6 +26,10 @@ CONTEXT_WORDS = frozenset(
 )
 
 
+PORT_WORDS = frozenset(["port", "ports", "tcp", "udp"])
+SMALL_NUMBER = re.compile(r"\d{1,2}")
+
+
 def is_context(token: str) -> bool:
     return token.lower() in CONTEXT_WORDS
 
@@ -41,14 +45,20 @@ def line_tokens(line: str) -> list[str]:
     return [raw.strip(TRAILING + LEADING) for raw in line.split()]
 
 
+def is_phrase_number(tokens: list[str], position: int) -> bool:
+    if BARE_NUMBER.fullmatch(tokens[position]):
+        return True
+    after_port_word = position > 0 and tokens[position - 1].lower() in PORT_WORDS
+    return after_port_word and SMALL_NUMBER.fullmatch(tokens[position]) is not None
+
+
 def number_phrases(text: str) -> list[str]:
     phrases = []
     for line in text.splitlines():
         tokens = line_tokens(line)
         for position, token in enumerate(tokens):
-            before = context_before(tokens, position) if BARE_NUMBER.fullmatch(token) else []
-            if before:
-                phrases.append(" ".join([*before, token]))
+            before = context_before(tokens, position) if is_phrase_number(tokens, position) else []
+            phrases.extend(" ".join([*before[start:], token]) for start in range(len(before)))
     return phrases
 
 

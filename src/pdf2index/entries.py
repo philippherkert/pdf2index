@@ -74,16 +74,20 @@ def merge_displays(located: list[Located]) -> dict[str, Pages]:
     return by_display
 
 
-def wanted(item: Located, total_pages: int, settings: Settings) -> bool:
+def is_incidental_word(item: Located, settings: Settings) -> bool:
+    if settings.keybert or item.term.kind != "word" or not item.term.share_limited or not item.term.key.isalpha():
+        return False
+    return item.page_count < settings.min_common_word_pages
+
+
+def wanted(item: Located, settings: Settings) -> bool:
     if item.page_count == 0:
         return False
     if item.term.kind == "phrase" and item.page_count < settings.min_phrase_pages:
         return False
-    if item.term.kind == "short" and item.page_count < settings.min_short_pages:
+    if is_incidental_word(item, settings):
         return False
-    if not item.term.share_limited:
-        return True
-    return item.page_count <= max(settings.share_floor_pages, settings.max_page_share * total_pages)
+    return not (item.term.kind == "short" and item.page_count < settings.min_short_pages)
 
 
 def location(label: str, pages: set[int], numbers: list[str | None]) -> Location:
@@ -98,8 +102,7 @@ def to_entry(display: str, pages: Pages, labels: list[str], numbers: list[list[s
 def build_entries(
     located: list[Located], labels: list[str], numbers: list[list[str | None]], settings: Settings
 ) -> tuple[Entry, ...]:
-    total_pages = sum(1 for book in numbers for number in book if number is not None)
-    kept = [item for item in without_enclosed_fragments(merge_plurals(located)) if wanted(item, total_pages, settings)]
+    kept = [item for item in without_enclosed_fragments(merge_plurals(located)) if wanted(item, settings)]
     displays = merge_displays(without_redundant_long_forms(kept))
     ordered = sorted(displays, key=lambda display: (display.lower(), display))
     return tuple(to_entry(display, displays[display], labels, numbers) for display in ordered)

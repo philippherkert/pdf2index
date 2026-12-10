@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from wordfreq import zipf_frequency
 
-from pdf2index.junk import BARE_NUMBER, is_junk_word, is_unbalanced
+from pdf2index.junk import BARE_NUMBER, is_escaped_path, is_hash_like, is_junk_word, is_unbalanced
 from pdf2index.matchers import AnyOf, Exact, Matcher, Phrase, Technical, Word
 from pdf2index.plurals import fold_plurals
 from pdf2index.settings import Settings
@@ -13,6 +13,7 @@ from pdf2index.tokens import PART, is_junk_token
 
 ACRONYM = re.compile(r"(?=(?:[^A-Z]*[A-Z]){2})[A-Z][A-Z0-9]+")
 MAX_COMMON_ACRONYM_LENGTH = 4
+MIN_LONG_ACRONYM_COUNT = 10
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,10 @@ class Term:
 
 def zipf(text: str) -> float:
     return zipf_frequency(text, "en")
+
+
+def is_kept_common_acronym(acronym: str, count: int) -> bool:
+    return len(acronym) <= MAX_COMMON_ACRONYM_LENGTH or count >= MIN_LONG_ACRONYM_COUNT
 
 
 def is_rare(text: str, settings: Settings) -> bool:
@@ -73,7 +78,7 @@ def rare_word_terms(key: str, display: str, settings: Settings, prose: set[str])
 
 
 def word_terms(key: str, surfaces: Counter, rare: bool, settings: Settings, prose: set[str]) -> list[Term]:
-    if key in STOPWORDS or is_junk_token(key) or is_junk_word(key):
+    if key in STOPWORDS or is_junk_token(key) or is_junk_word(key) or any(map(is_hash_like, surfaces)):
         return []
     acronyms = [surface for surface in surfaces if ACRONYM.fullmatch(surface)]
     if rare and (acronyms or len(key) >= 2):
@@ -82,7 +87,7 @@ def word_terms(key: str, surfaces: Counter, rare: bool, settings: Settings, pros
     return [
         Term(acronym, Exact(acronym), "acronym", acronym)
         for acronym in acronyms
-        if len(acronym) <= MAX_COMMON_ACRONYM_LENGTH
+        if is_kept_common_acronym(acronym, surfaces[acronym])
     ]
 
 
@@ -138,7 +143,7 @@ def select_phrases(counts: dict[str, int], settings: Settings, long_forms: set[s
 
 
 def is_technical_term(text: str, numbers: set[str]) -> bool:
-    if "://" in text or is_junk_token(text) or is_unbalanced(text):
+    if "://" in text or is_junk_token(text) or is_unbalanced(text) or is_hash_like(text) or is_escaped_path(text):
         return False
     return BARE_NUMBER.fullmatch(text) is None or text in numbers
 

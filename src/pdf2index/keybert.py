@@ -13,6 +13,7 @@ from pdf2index.tokens import PART
 MODEL = "paraphrase-mpnet-base-v2"
 UNIGRAMS = 15
 BIGRAMS = 5
+KEYWORD_VERSION = "2.5.0"
 
 Extractor = Callable[[str], list[str]]
 PageKeywords = dict[int, list[str]]
@@ -54,7 +55,7 @@ def page_keywords(model, text: str) -> list[str]:
 
 
 def keyword_file(settings: Settings, path: Path) -> Path | None:
-    return cache_path(settings, sha256_of(path), "keybert") if settings.cache else None
+    return cache_path(settings, sha256_of(path), "keybert", KEYWORD_VERSION) if settings.cache else None
 
 
 def load_keywords(file: Path | None) -> PageKeywords:

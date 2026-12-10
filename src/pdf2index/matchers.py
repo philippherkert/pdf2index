@@ -1,7 +1,8 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 from pdf2index.analysis import BookAnalysis
+from pdf2index.tokens import chunks_of, page_parts
 
 
 @dataclass(frozen=True)
@@ -38,8 +39,11 @@ class PageLookup:
         self.exact: dict[str, set[int]] = defaultdict(set)
         self.technical: dict[str, set[int]] = defaultdict(set)
         self.texts: dict[int, str] = {}
+        self.counts: dict[int, Counter] = {}
+        self.titles: dict[int, str] = {}
         for page in indexed:
             self.add_page(page, analysis.pages[page], analysis.technical_pages[page])
+            self.titles[page] = f" {' '.join(page_parts(chunks_of(analysis.titles[page]), set())).lower()} "
 
     def add_page(self, page: int, parts: list[str], technical: list[str]) -> None:
         for part in parts:
@@ -48,6 +52,7 @@ class PageLookup:
         for text in technical:
             self.technical[text].add(page)
         self.texts[page] = f" {' '.join(parts).lower()} "
+        self.counts[page] = Counter(part.lower() for part in parts)
 
     def phrase_pages(self, keys: tuple[str, ...]) -> set[int]:
         candidates = set.intersection(*(self.lower.get(key, set()) for key in keys))
@@ -66,3 +71,33 @@ class PageLookup:
                 return self.phrase_pages(keys)
             case AnyOf(matchers):
                 return set().union(*(self.pages(inner) for inner in matchers))
+
+    def occurrences(self, matcher: Matcher, page: int) -> int:
+        match matcher:
+            case Word(key):
+                return self.counts[page][key]
+            case Exact(text):
+                return self.counts[page][text.lower()]
+            case Technical(text):
+                return int(page in self.technical.get(text, ()))
+            case Phrase(keys):
+                return self.texts[page].count(f" {' '.join(keys)} ")
+            case AnyOf(matchers):
+                return sum(self.occurrences(inner, page) for inner in matchers)
+
+    def density(self, matcher: Matcher, page: int) -> float:
+        return self.occurrences(matcher, page) / max(1, self.counts[page].total())
+
+    def in_title(self, matcher: Matcher, page: int) -> bool:
+        title = self.titles[page]
+        match matcher:
+            case Word(key):
+                return f" {key} " in title
+            case Exact(text):
+                return f" {text.lower()} " in title
+            case Technical(text):
+                return text.lower() in title
+            case Phrase(keys):
+                return f" {' '.join(keys)} " in title
+            case AnyOf(matchers):
+                return any(self.in_title(inner, page) for inner in matchers)

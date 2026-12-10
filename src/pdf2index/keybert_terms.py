@@ -1,18 +1,18 @@
 import re
 from collections import Counter
 
-from pdf2index.junk import BARE_NUMBER, is_junk_word
+from pdf2index.junk import BARE_NUMBER, is_hash_like, is_junk_word
 from pdf2index.matchers import Exact
 from pdf2index.plurals import fold_plurals
 from pdf2index.settings import Settings
 from pdf2index.stopwords import STOPWORDS
 from pdf2index.terms import (
-    MAX_COMMON_ACRONYM_LENGTH,
     Candidates,
     Term,
     best_surface,
     group_by_key,
     is_common,
+    is_kept_common_acronym,
     is_rare,
     phrase_key,
     phrase_matcher,
@@ -30,7 +30,7 @@ def is_junk_key(key: str, numbers: set[str]) -> bool:
         return True
     if key.isdigit():
         return BARE_NUMBER.fullmatch(key) is None or key not in numbers
-    return any(is_junk_word(part) for part in key.split())
+    return any(is_junk_word(part) or is_hash_like(part) for part in key.split())
 
 
 def display_of(key: str, surfaces: dict[str, Counter]) -> str:
@@ -54,7 +54,9 @@ def bigram_terms(keys: set[str], surfaces: dict[str, Counter], numbers: set[str]
     ]
 
 
-def caps_terms(caps: set[str], taken: set[str], prose: set[str], settings: Settings) -> list[Term]:
+def caps_terms(
+    caps: set[str], taken: set[str], prose: set[str], counts: dict[str, int], settings: Settings
+) -> list[Term]:
     terms = []
     for acronym in sorted(caps):
         key = acronym.lower()
@@ -62,7 +64,7 @@ def caps_terms(caps: set[str], taken: set[str], prose: set[str], settings: Setti
             continue
         if is_rare(key, settings):
             terms.extend(rare_word_terms(key, acronym, settings, prose))
-        elif len(acronym) <= MAX_COMMON_ACRONYM_LENGTH:
+        elif is_kept_common_acronym(acronym, counts.get(acronym, 0)):
             terms.append(Term(acronym, Exact(acronym), "acronym", acronym))
     return terms
 
@@ -74,7 +76,7 @@ def keybert_terms(keywords: list[str], caps: set[str], candidates: Candidates, s
     unigrams = unigram_terms({key for key in keys if " " not in key}, surfaces, numbers, settings)
     phrase_keys = set(group_by_key(candidates.phrases))
     bigrams = bigram_terms({key for key in keys if key in phrase_keys}, surfaces, numbers, settings)
-    caps_found = caps_terms(caps, {term.key for term in unigrams}, numbers, settings)
+    caps_found = caps_terms(caps, {term.key for term in unigrams}, numbers, candidates.words, settings)
     return unigrams + bigrams + caps_found + select_definitions(candidates.definitions, settings)
 
 

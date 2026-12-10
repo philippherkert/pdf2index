@@ -48,10 +48,10 @@ def test_acronym_on_many_pages_survives_the_share_limit(tmp_path, index_of):
     assert "DNS" in index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)
 
 
-def test_acronym_of_a_common_word_on_many_pages_is_dropped(tmp_path, index_of):
+def test_acronym_of_a_common_word_on_many_pages_keeps_only_its_top_pages(tmp_path, index_of):
     pages = varied("The ID of the {topic} is shown.", 6) + filler(4)
-    settings = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, cache=False)
-    assert "ID" not in index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)
+    settings = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, top_pages=2, cache=False)
+    assert len(index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)["ID"]["book-1"]) == 2
 
 
 def test_unbalanced_shell_fragments_get_no_entry(tmp_path, index_of):
@@ -63,13 +63,14 @@ def test_unbalanced_shell_fragments_get_no_entry(tmp_path, index_of):
     assert index["$infile"] == {"book-1": ["1"]}
 
 
-def test_pieces_of_a_guid_get_no_entry_but_the_guid_does(tmp_path, index_of):
+def test_neither_a_guid_nor_its_pieces_get_an_entry(tmp_path, index_of):
     guid = "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
-    pages = [f"Session {guid} started.", "Key 7C9E6679-7425-40DE-944B-E07FC1F90AE7 stored."]
+    pages = [f"Zorblatt session {guid} started.", "Key 7C9E6679-7425-40DE-944B-E07FC1F90AE7 stored."]
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
     pieces = {"3f2504e0", "4f89", "11d3", "9a0c", "0305e82c3301", "7425", "40de", "944b", "e07fc1f90ae7"}
     assert not pieces & {term.lower() for term in index}
-    assert index[guid] == {"book-1": ["1"]}
+    assert not {guid, "7C9E6679-7425-40DE-944B-E07FC1F90AE7"} & set(index)
+    assert index["Zorblatt"] == {"book-1": ["1"]}
 
 
 def test_percent_encoded_path_yields_its_words_not_escape_fragments(tmp_path, index_of):
@@ -101,13 +102,13 @@ def test_word_with_a_digit_but_no_footnote_list_keeps_its_digit(tmp_path, index_
 
 def test_case_variants_of_a_technical_token_merge_into_the_frequent_spelling(tmp_path, index_of):
     pages = [
-        "Open %5cZorb%5cfile.exe here.",
-        "Open %5cZorb%5cfile.exe again.",
-        "Open %5czorb%5cfile.exe there.",
+        "Open C:\\Zorb\\File.exe here.",
+        "Open C:\\Zorb\\File.exe again.",
+        "Open c:\\zorb\\file.exe there.",
     ]
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
-    assert index["%5cZorb%5cfile.exe"] == {"book-1": ["1", "2", "3"]}
-    assert "%5czorb%5cfile.exe" not in index
+    assert index["C:\\Zorb\\File.exe"] == {"book-1": ["1", "2", "3"]}
+    assert "c:\\zorb\\file.exe" not in index
 
 
 def test_flags_differing_in_case_stay_apart(tmp_path, index_of):
@@ -157,3 +158,44 @@ def test_protocol_before_port_is_a_technical_token(tmp_path, index_of):
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
     assert index["TCP/5985"] == {"book-1": ["1"]}
     assert index["445/tcp"] == {"book-1": ["1"]}
+
+
+HASHES = [
+    "5f4dcc3b5aa765d61d8327deb882cf99",
+    "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "0x00ab00cd00ef0012",
+]
+ENCODED_IDS = ["Qx7fK2pL9mZ4tR8wB3", "9fHq2LmX7tPz4Kd8Wn1Y", "QWxhZGRpbjpvcGVuIHNlc2FtZQ", "SGVsbG8gV29ybGQhIQ=="]
+NAMED = ["secp256r1", "ZorbProxy2", "Win7ZorbFighter", "sAMAccountName", "zorbminer1"]
+
+
+def test_hashes_and_encoded_ids_get_no_entry_but_named_tokens_do(tmp_path, index_of):
+    pages = [f"The analyst saw {token} in the log of the host." for token in HASHES + ENCODED_IDS + NAMED]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not {token.lower() for token in HASHES + ENCODED_IDS} & {term.lower() for term in index}
+    assert set(NAMED) <= set(index)
+
+
+def test_quoted_printable_runs_get_no_entry(tmp_path, index_of):
+    pages = ["Subject =F0=9F=87=AB=F0=9F=87=B7= arrived for the user.", "Nothing."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not [term for term in index if "=F0" in term]
+
+
+def test_percent_escaped_path_gets_no_entry_but_its_words_and_bare_escapes_do(tmp_path, index_of):
+    pages = ["Open %5cProgram%5cZorbservice%5cagent.exe here.", "Send %00 or %2e%2e%2f to the server."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert not [term for term in index if "%5c" in term.lower()]
+    assert index["Zorbservice"] == {"book-1": ["1"]}
+    assert index["%00"] == {"book-1": ["2"]}
+    assert index["%2e%2e%2f"] == {"book-1": ["2"]}
+
+
+def test_well_known_port_after_a_port_word_is_a_phrase_but_other_small_numbers_are_not(tmp_path, index_of):
+    pages = ["The client connects on TCP port 21 first.", "Mail goes to port 25 there.", "See version 2 and code 7."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["TCP port 21"] == {"book-1": ["1"]}
+    assert index["port 21"] == {"book-1": ["1"]}
+    assert index["port 25"] == {"book-1": ["2"]}
+    assert not {"version 2", "code 7", "21", "25"} & set(index)

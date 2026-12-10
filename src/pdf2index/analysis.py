@@ -11,6 +11,7 @@ from pdf2index.numbers import number_phrases, prose_tokens
 from pdf2index.pdf import RawBook
 from pdf2index.stopwords import STOPWORDS
 from pdf2index.tagging import Boundaries, page_boundaries
+from pdf2index.titles import page_titles
 from pdf2index.tokens import PART, Chunk, chunk_parts, chunks_of, page_parts
 
 MAX_PHRASE_WORDS = 4
@@ -56,6 +57,7 @@ class BookAnalysis:
     texts: list[str]
     prose_tokens: dict[str, int]
     number_phrases: dict[str, int]
+    titles: list[str]
 
 
 def is_phrase_word(part: str) -> bool:
@@ -142,12 +144,14 @@ def analyze_book(raw: RawBook, tag_phrases: bool) -> BookAnalysis:
     for text, chunks, page_bounds in zip(texts, paged_chunks, boundaries, strict=True):
         words.update(page_words(chunks, footnote_numbers(text)))
         phrases.update(gram for run in runs_of(phrase_tokens(chunks, page_bounds)) for gram in ngrams(run))
-        technical.update(chunk.text for chunk in chunks if chunk.technical)
+        technical.update(name for chunk in chunks for name in chunk.technical_names)
         definitions.update("\t".join(definition) for definition in definitions_in(text))
     return BookAnalysis(
         labels=raw.labels,
         pages=[page_parts(chunks, footnote_numbers(text)) for text, chunks in zip(texts, paged_chunks, strict=True)],
-        technical_pages=[sorted({chunk.text for chunk in chunks if chunk.technical}) for chunks in paged_chunks],
+        technical_pages=[
+            sorted({name for chunk in chunks for name in chunk.technical_names}) for chunks in paged_chunks
+        ],
         words=dict(words),
         phrases=dict(phrases),
         technical=dict(technical),
@@ -157,4 +161,5 @@ def analyze_book(raw: RawBook, tag_phrases: bool) -> BookAnalysis:
         texts=texts,
         prose_tokens=dict(Counter(token for text in texts for token in prose_tokens(text))),
         number_phrases=dict(Counter(phrase for text in texts for phrase in number_phrases(text))),
+        titles=page_titles(raw.sized_lines, repeated) or [""] * len(texts),
     )

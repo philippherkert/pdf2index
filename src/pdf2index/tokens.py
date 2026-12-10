@@ -19,6 +19,7 @@ TECHNICAL = re.compile(
             r"\w+://\S+",
             r"\d{1,5}/(?:tcp|udp|TCP|UDP)",
             r"(?:tcp|udp|TCP|UDP)/\d{1,5}",
+            r"[A-Z]{2,}/\d(?:\.\d)?",
             r"\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?(?::\d+)?",
             r"[0-9a-fA-F]{32,}",
             r"\d{3,6}",
@@ -28,6 +29,9 @@ TECHNICAL = re.compile(
         ]
     )
 )
+FILE_NAME = re.compile(r"[\w-]*[A-Za-z][\w-]*(?:\.[\w-]{2,})*\.[A-Za-z][A-Za-z0-9]{1,4}")
+JSON_GLUE = re.compile(r'[{\[]"|":|",|"[}\]]')
+JSON_PIECE = re.compile(r'[^{}\[\]",:]+')
 PERCENT_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
 NESTED_ESCAPE = re.compile(r"%(?:25)*[0-9A-Fa-f]{2}")
 PATH_START = re.compile(r"(?:~|\.{1,2})?/|[A-Za-z]:\\|\\\\")
@@ -58,6 +62,14 @@ class Chunk:
         return TECHNICAL.fullmatch(self.text) is not None
 
     @property
+    def technical_names(self) -> list[str]:
+        if not self.technical:
+            return []
+        base = re.split(r"[/\\]", self.text)[-1]
+        inside_path = base != self.text and PATH_START.match(self.text) is not None
+        return [self.text, base] if inside_path and FILE_NAME.fullmatch(base) else [self.text]
+
+    @property
     def parts(self) -> list[str]:
         return PART.findall(self.text)
 
@@ -76,8 +88,22 @@ def to_chunk(raw: str, offset: int = 0) -> Chunk:
     return Chunk(text, broken_before, not raw.endswith(text), offset + raw.find(text))
 
 
+def json_pieces(raw: str, offset: int) -> list[Chunk]:
+    pieces = [to_chunk(piece[0], offset + piece.start()) for piece in JSON_PIECE.finditer(raw)]
+    return [Chunk(piece.text, True, True, piece.start) for piece in pieces if piece.text]
+
+
+def whitespace_run_chunks(raw: str, offset: int) -> list[Chunk]:
+    chunk = to_chunk(raw, offset)
+    if chunk.technical or JSON_GLUE.search(raw) is None:
+        return [chunk]
+    return json_pieces(raw, offset) or [chunk]
+
+
 def chunks_of(text: str) -> list[Chunk]:
-    return [to_chunk(match[0], match.start()) for match in WHITESPACE_RUN.finditer(text)]
+    return [
+        chunk for match in WHITESPACE_RUN.finditer(text) for chunk in whitespace_run_chunks(match[0], match.start())
+    ]
 
 
 def chunk_parts(chunk: Chunk, notes: set[str]) -> list[str]:

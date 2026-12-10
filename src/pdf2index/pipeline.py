@@ -5,9 +5,10 @@ from pathlib import Path
 from pdf2index.analysis import BookAnalysis, analyze_book
 from pdf2index.cache import cache_file, load_analysis, sha256_of, store_analysis
 from pdf2index.duplicates import Keys, boilerplate_pages, combined_copies, line_sets, page_keys
-from pdf2index.entries import Located, build_entries
+from pdf2index.entries import Located, build_entries, merge_plurals
+from pdf2index.focus import focus_frequent
 from pdf2index.index import Index, Skipped
-from pdf2index.keybert import all_keywords
+from pdf2index.keybert import PageKeywords, all_keywords
 from pdf2index.keybert_terms import caps_in, keybert_terms
 from pdf2index.matchers import PageLookup
 from pdf2index.numbering import page_numbers
@@ -37,7 +38,7 @@ def analyze(book: BookSource, settings: Settings, tracker: Tracker, cached: Book
     if cached is not None:
         tracker.advance(len(cached.pages))
         return cached
-    raw = read_book(book.path, book.password, tracker.advance)
+    raw = read_book(book.path, book.password, tracker.advance, settings.page_offset)
     return analyze_book(raw, tagging_enabled(settings))
 
 
@@ -79,11 +80,11 @@ def collect_terms(analyses: list[BookAnalysis], settings: Settings) -> list[Term
 
 def hybrid_terms(
     paths: list[Path], analyses: list[BookAnalysis], pages: list[list[int]], settings: Settings, tracker: Tracker
-) -> list[Term]:
+) -> tuple[list[Term], list[PageKeywords]]:
     found = all_keywords(paths, [analysis.texts for analysis in analyses], pages, settings, tracker)
     keywords = [keyword for book in found for page in book.values() for keyword in page]
     caps = caps_in([analysis.texts[page] for analysis, book in zip(analyses, pages, strict=True) for page in book])
-    return keybert_terms(keywords, caps, candidates_of(analyses, settings), settings)
+    return keybert_terms(keywords, caps, candidates_of(analyses, settings), settings), found
 
 
 def locate(terms: list[Term], lookups: list[PageLookup], tracker: Tracker) -> list[Located]:
@@ -126,11 +127,12 @@ def build_index(
     numbers = [page_numbers(analysis, settings) for analysis in analyses]
     pages = [indexed_pages(book_numbers, boilerplate[book]) for book_numbers, book in zip(numbers, active, strict=True)]
     lookups = [PageLookup(analysis, book_pages) for analysis, book_pages in zip(analyses, pages, strict=True)]
+    keywords: list[PageKeywords] = []
     if settings.keybert:
-        terms = hybrid_terms([books[book].path for book in active], analyses, pages, settings, tracker)
+        terms, keywords = hybrid_terms([books[book].path for book in active], analyses, pages, settings, tracker)
     else:
         terms = collect_terms(analyses, settings)
-    located = locate(terms, lookups, tracker)
+    located = focus_frequent(merge_plurals(locate(terms, lookups, tracker)), lookups, keywords, settings)
     labels = [books[book].label for book in active]
     ordered = sorted(labels, key=lambda label: label_order(label, labels.index(label)))
     return Index(tuple(ordered), build_entries(located, labels, numbers, settings), tuple(skipped))

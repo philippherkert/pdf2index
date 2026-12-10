@@ -80,7 +80,7 @@ def test_technical_tokens_are_kept_on_exact_pages(tmp_path, index_of):
         "Run nmap -sV against the host.",
         "Read /etc/passwd and C:\\Windows\\System32\\config\\SAM today.",
         "Event ID 4624 means a logon. Port 445/tcp is open.",
-        "The hash 5f4dcc3b5aa765d61d8327deb882cf99 is weak. See ntds.dit and sAMAccountName.",
+        "The file is weak. See ntds.dit and sAMAccountName.",
     ]
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
     assert index["-sV"] == {"book-1": ["1"]}
@@ -88,18 +88,17 @@ def test_technical_tokens_are_kept_on_exact_pages(tmp_path, index_of):
     assert index["C:\\Windows\\System32\\config\\SAM"] == {"book-1": ["2"]}
     assert index["4624"] == {"book-1": ["3"]}
     assert index["445/tcp"] == {"book-1": ["3"]}
-    assert index["5f4dcc3b5aa765d61d8327deb882cf99"] == {"book-1": ["4"]}
     assert index["ntds.dit"] == {"book-1": ["4"]}
     assert index["sAMAccountName"] == {"book-1": ["4"]}
 
 
-def test_moderately_common_word_on_too_many_pages_is_dropped(tmp_path, index_of):
+def test_moderately_common_word_on_too_many_pages_keeps_only_its_top_pages(tmp_path, index_of):
     pages = [f"The proxy page {i}." for i in range(4)] + filler(6)
     path = make_pdf(tmp_path / "a.pdf", pages)
-    strict = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, cache=False)
-    loose = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, cache=False)
-    assert "proxy" not in index_of([path], settings=strict)
-    assert "proxy" in index_of([path], settings=loose)
+    strict = Settings(page_offset=0, max_page_share=0.3, share_floor_pages=0, top_pages=2, cache=False)
+    loose = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, top_pages=2, cache=False)
+    assert len(index_of([path], settings=strict)["proxy"]["book-1"]) == 2
+    assert len(index_of([path], settings=loose)["proxy"]["book-1"]) == 4
 
 
 def test_term_on_few_pages_survives_the_share_limit_in_a_small_corpus(tmp_path, index_of):
@@ -179,16 +178,15 @@ def test_acronym_is_not_merged_as_a_plural(tmp_path, index_of):
     assert index["DNS"] == {"book-1": ["2"]}
 
 
-def test_long_form_stays_when_its_definition_is_on_too_many_pages(tmp_path, index_of):
+def test_definition_on_too_many_pages_keeps_only_its_top_pages(tmp_path, index_of):
     pages = [
         "The Lightweight Directory Access Protocol (LDAP) stores.",
         *[f"LDAP {word}." for word in ("bind", "search", "modify", "delete", "compare")],
     ]
     pages += ["A lightweight directory access protocol server.", *filler(3)]
-    settings = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, cache=False)
+    settings = Settings(page_offset=0, max_page_share=0.5, share_floor_pages=0, top_pages=3, cache=False)
     index = index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=settings)
-    assert not [term for term in index if "(" in term]
-    assert index["Lightweight Directory Access Protocol"] == {"book-1": ["1", "7"]}
+    assert len(index["LDAP (Lightweight Directory Access Protocol)"]["book-1"]) == 3
 
 
 def test_long_form_is_not_listed_twice_when_its_definition_is_kept(tmp_path, index_of):
@@ -316,3 +314,40 @@ def test_phrase_repeating_a_word_gets_no_entry(tmp_path, index_of):
     phrases = phrases_in(index_of([make_pdf(tmp_path / "a.pdf", pages)]))
     assert ["zorblatt", "quazbin"] in phrases
     assert not [words for words in phrases if len(set(words)) < len(words)]
+
+
+def test_file_name_inside_a_path_is_found_under_its_own_entry(tmp_path, index_of):
+    pages = ["Read zorb.log in the folder.", "Then open /var/log/quux/zorb.log again.", "Open /var/log/quux/ now."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["zorb.log"] == {"book-1": ["1", "2"]}
+
+
+def test_json_records_yield_their_file_names_and_no_glued_phrases(tmp_path, index_of):
+    record = 'zorb.log:{"ts":1672896060.7,"uid":"Cx","quux_field":"value"}'
+    pages = [f"{record}\n{record}", f"{record}\n{record}"]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["zorb.log"] == {"book-1": ["1", "2"]}
+    assert index["quux_field"] == {"book-1": ["1", "2"]}
+    assert not [term for term in index if term.lower().startswith("zorb log")]
+
+
+def test_long_acronym_of_a_common_word_is_kept_when_it_recurs(tmp_path, index_of):
+    nouns = ["apples", "rivers", "towers", "lanterns", "meadows", "harbors", "violins", "kettles", "ladders", "mirrors"]
+    pages = [f"The browser opened HTTPS to fetch {noun}." for noun in nouns] + ["WARNING: read this first."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)], settings=PLAIN)
+    assert len(index["HTTPS"]["book-1"]) == 10
+    assert "WARNING" not in index
+
+
+def test_protocol_versions_are_technical_tokens(tmp_path, index_of):
+    pages = ["Browsers speak HTTP/2 to the server.", "Old clients use HTTP/1.1 instead."]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert index["HTTP/2"] == {"book-1": ["1"]}
+    assert index["HTTP/1.1"] == {"book-1": ["2"]}
+
+
+def test_fairly_common_word_on_one_page_gets_no_entry_but_on_two_pages_does(tmp_path, index_of):
+    pages = ["The plan was convoluted.", "The firewall logs are dormant.", "Dormant accounts again.", *filler(3)]
+    index = index_of([make_pdf(tmp_path / "a.pdf", pages)])
+    assert "convoluted" not in index
+    assert index["dormant"] == {"book-1": ["2", "3"]}
