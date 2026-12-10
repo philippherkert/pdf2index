@@ -66,6 +66,8 @@ def main(
         bool, typer.Option("--keybert", help="Pick terms per page with KeyBERT (needs the keybert extra)")
     ] = False,
 ) -> None:
+    if out.suffix.lower() == ".pdf":
+        raise typer.BadParameter("give the text file name; the PDF is written next to it as .pdf", param_hint="--out")
     settings = Settings(
         max_zipf=max_zipf,
         max_phrase_zipf=max_phrase_zipf,
@@ -92,7 +94,8 @@ def main(
         console.print(f"skipped {skipped.label}: {skipped.reason}")
     console.print("books: " + ", ".join(f"{number} = {label}" for number, label in index.legend.items()))
     out.write_text(index.to_text(), encoding="utf-8")
-    console.print(f"{len(index.entries)} terms written to {out}")
+    index.to_pdf(out.with_suffix(".pdf"))
+    console.print(f"{len(index.entries)} terms written to {out} and {out.with_suffix('.pdf')}")
 
 
 def validated_page_numbers(value: str) -> PageNumbers:

@@ -51,6 +51,22 @@ largest-font line), its density on the page, and in KeyBERT mode its keyword ran
 `tools/evaluate.py` (in the repository) scores index texts against hand-written judgment files: recall on
 (term, page) pairs, junk rate on a blind sample, printed pages.
 
+## Printed index
+
+Next to `index.txt` the CLI always writes `index.pdf` (`--out` must not end in `.pdf`; `Index.to_pdf(path)` does the same
+from Python). It is made for a duplex black-and-white laser printer and a two-hole binder (ISO 838): A4, one column in
+10.5 pt, binding margin 20 mm (left on odd pages, right on even pages), outer margin 10 mm, top and bottom 8 mm.
+Wrapped entries get a 5 mm hanging indent and break between page numbers. A bold letter (`#` for digits and symbols)
+starts each section. Pages in a location's `bold` set are printed bold: the most important pages of that term.
+A dictionary-style running header, aligned to the outer edge where the thumb flips the pages, shows the first and
+last term of the page; the page number sits in the footer on the outer edge. A compact book legend opens page 1.
+
+The PDF is written with [fpdf2](https://pypi.org/project/fpdf2/) because it is pure Python, small and subsets and
+embeds TrueType fonts itself, where reportlab is larger and ships C accelerators. The bundled font is DejaVu Sans
+Condensed (regular and bold, free Bitstream Vera licence in `src/pdf2index/fonts/LICENSE`) because the condensed width
+fits more of a long term on a line, its digits are clear (distinct 0/O and 1/l), it covers all of Unicode for odd
+technical tokens, and it may be redistributed.
+
 Phrases are recurring runs of words between stopwords and punctuation. With the optional `nlp` extra and spaCy's
 small English model installed, a phrase may not start on a verb or adverb nor end on a verb, adverb or adjective,
 which removes most sentence fragments:
