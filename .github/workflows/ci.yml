@@ -12,10 +12,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Gate
-        run: |
-          set -o pipefail
-          python3 gate.py 2>&1 | tee gate.log || {
-            grep -E "^(FAILED|ERROR|E  )|gate failed|error:|Error" gate.log | head -40 | sed 's/^/::error::/'
-            exit 1
-          }
+      - run: python3 gate.py

@@ -16,13 +16,7 @@ jobs:
         run: |
           version=$(python3 -c "import re;print(re.search(r'\"(.+)\"', open('src/pdf2index/__about__.py').read())[1])")
           test "v$version" = "$GITHUB_REF_NAME"
-      - name: Gate
-        run: |
-          set -o pipefail
-          python3 gate.py 2>&1 | tee gate.log || {
-            grep -E "^(FAILED|ERROR|E  )|gate failed|error:|Error" gate.log | head -40 | sed 's/^/::error::/'
-            exit 1
-          }
+      - run: python3 gate.py
 
   build:
     needs: gate

@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import subprocess
 import sys
 
@@ -12,7 +13,12 @@ from tests.printed import page_lines
 
 def run_cli(*args) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-m", "pdf2index", *map(str, args)], capture_output=True, text=True, check=False
+        [sys.executable, "-m", "pdf2index", *map(str, args)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={key: value for key, value in os.environ.items() if key not in ("FORCE_COLOR", "GITHUB_ACTIONS")}
+        | {"NO_COLOR": "1"},
     )
 
 
