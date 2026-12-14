@@ -72,11 +72,11 @@ for consecutive letters), or a prefix (`Sch`) that takes the terms starting with
 letters must cover A-Z once each. The default is a 20-tab German divider
 (Leitz 1201): `A,B,CD,E,F,G,H,IJ,K,L,M,NO,PQ,R,S,Sch,St,T-V,W,X-Z`. Non-letter terms form a first section of their own; accented initials go under their base letter.
 Sections follow the tab order without headings (the tab shows where you are); each starts at the top of a front (odd)
-page, after a blank back page if needed, so a tab fits between the sheets. The book legend opens page 1 and the first section
-follows it there. Only the PDF regroups terms; the text keeps its order.
+page, after a blank back page if needed, so a tab fits between the sheets.
+There is no header, footer, heading or book legend. Only the PDF regroups terms; the text keeps its order.
 
 The PDF is written with [fpdf2](https://pypi.org/project/fpdf2/) because it is pure Python, small and subsets and
-embeds TrueType fonts itself, where reportlab is larger and ships C accelerators. The bundled font is DejaVu Sans
+embeds TrueType fonts itself, where reportlab is larger and ships C accelerators. The bundled font is DejaVu
 Condensed (regular and bold, free Bitstream Vera licence in `src/pdf2index/fonts/LICENSE`) because the condensed width
 fits more of a long term on a line, its digits are clear (distinct 0/O and 1/l), it covers all of Unicode for odd
 technical tokens, and it may be redistributed.

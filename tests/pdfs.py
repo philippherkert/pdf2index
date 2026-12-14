@@ -37,7 +37,7 @@ def make_titled_pdf(path: Path, pages: list[tuple[str, str]]) -> Path:
 
 
 def text_image(text: str):
-    font = ImageFont.truetype(str(files("pdf2index") / "fonts" / "DejaVuSansCondensed.ttf"), 64)
+    font = ImageFont.truetype(str(files("pdf2index") / "fonts" / "DejaVuCondensed.ttf"), 64)
     image = Image.new("L", (1600, 300), 255)
     ImageDraw.Draw(image).text((40, 100), text, font=font, fill=0)
     return image

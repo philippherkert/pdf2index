@@ -29,7 +29,7 @@ def test_pages_are_a4_and_font_is_embedded():
 
 def test_bundled_fonts_and_licence_ship_as_package_data():
     fonts = resources.files("pdf2index") / "fonts"
-    for name in ("DejaVuSansCondensed.ttf", "DejaVuSansCondensed-Bold.ttf", "LICENSE"):
+    for name in ("DejaVuCondensed.ttf", "DejaVuCondensed-Bold.ttf", "LICENSE"):
         assert (fonts / name).is_file()
 
 

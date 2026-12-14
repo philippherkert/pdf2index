@@ -6,7 +6,7 @@ from importlib import resources
 from fpdf import FPDF
 
 FAMILY = "DejaVuCondensed"
-FILES = {"": "DejaVuSansCondensed.ttf", "B": "DejaVuSansCondensed-Bold.ttf"}
+FILES = {"": "DejaVuCondensed.ttf", "B": "DejaVuCondensed-Bold.ttf"}
 
 
 def install_fonts(pdf: FPDF, stack: ExitStack) -> None:
